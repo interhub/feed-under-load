@@ -24,7 +24,8 @@ test("home lists the newest post from the backend first", async ({ page, request
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: number };
   try {
-    const latest = (await (await request.get("/api/posts?limit=1")).json()) as { items: { id: number }[] };
+    // A repeated argument goes past the cache of the list
+    const latest = (await (await request.get("/api/posts?limit=1&limit=1")).json()) as { items: { id: number }[] };
     expect(latest.items[0]?.id).toBe(id);
     await page.goto(`/?${freshQuery()}`);
     await expect(page.locator(".post-link").first()).toHaveAttribute("href", `/posts/${id}`);

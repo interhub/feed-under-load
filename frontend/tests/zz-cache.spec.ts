@@ -191,6 +191,68 @@ test("a deleted post leaves the cache", async ({ request }) => {
   await expect.poll(async () => (await request.get(url)).status(), { timeout: 8000 }).toBe(404);
 });
 
+test("the public list of posts is cached for guests and signed-in readers", async ({ context, request }) => {
+  const url = "/api/posts?author=rehearsal&limit=7";
+  const cached = /^(HIT|STALE|UPDATING)$/;
+  const first = await request.get(url);
+  expect(first.status()).toBe(200);
+  const second = await request.get(`${url}&fbclid=X`);
+  expect(second.headers()["x-cache-status"]).toMatch(cached);
+  expect(await second.text()).toBe(await first.text());
+  const other = await request.get("/api/posts?author=anna&limit=7");
+  expect(await other.text()).not.toBe(await first.text());
+
+  await prepareSubscriber(context, 1);
+  expect((await context.request.get(url)).headers()["x-cache-status"]).toMatch(cached);
+
+  for (const extra of ["auth%6Fr=anna", "Author=anna", "author=anna", "limit=8"]) {
+    const response = await request.get(`${url}&${extra}`);
+    expect(response.headers()["x-cache-status"], extra).toBe("BYPASS");
+  }
+  expect(await (await request.get(url)).text()).toBe(await first.text());
+  const wrongUrl = `/api/posts?cursor=wrong${Date.now()}`;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const wrong = await request.get(wrongUrl);
+    expect(wrong.status()).toBeGreaterThanOrEqual(400);
+    expect(wrong.status()).toBeLessThan(500);
+    expect(wrong.headers()["x-cache-status"]).toBe("MISS");
+  }
+  const created = await request.post("/api/posts", { data: {} });
+  expect(created.status()).toBeGreaterThanOrEqual(400);
+  expect(created.headers()["x-cache-status"]).toBeUndefined();
+});
+
+test("every page has its own tab title", async ({ page }) => {
+  const defaultTitle = "После семи: истории о городе, музыке и кухне";
+  const description = page.locator('meta[name="description"]');
+  const plain = (line: string) => line.replace(/\s+/g, " ").trim();
+
+  const post = (await (await page.request.get("/api/posts/36")).json()) as { text: string };
+  const [first = "", second] = post.text.split("\n").map(plain).filter(Boolean);
+  await page.goto("/posts/36");
+  await expect.poll(() => page.evaluate(() => document.title)).toBe(`${first} | После семи`);
+  if (second) {
+    await expect(description).toHaveAttribute("content", second);
+  }
+
+  const author = (await (await page.request.get("/api/users/rehearsal")).json()) as { name: string; bio: string };
+  const phrase = plain(author.bio).replace(/\.$/, "");
+  const expected = `${author.name}: ${phrase.charAt(0).toLocaleLowerCase("ru-RU")}${phrase.slice(1)} | После семи`;
+  await page.goto("/u/rehearsal");
+  await expect.poll(() => page.evaluate(() => document.title)).toBe(expected);
+  await expect(description).toHaveAttribute("content", plain(author.bio));
+
+  await page.goto("/feed");
+  await expect(page).toHaveTitle("Моя лента | После семи");
+  await page.goto("/");
+  await expect(page).toHaveTitle(defaultTitle);
+  for (const path of ["/posts/999999999", "/u/nobody_here"]) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(404);
+    await expect(page, path).toHaveTitle(defaultTitle);
+  }
+});
+
 test("internal routes are not exposed", async ({ request }) => {
   for (const path of ["/internal/stats", "/admin/delay", "/%69nternal/stats"]) {
     expect((await request.get(path)).status(), path).toBe(404);

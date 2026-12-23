@@ -10,8 +10,11 @@ import "./globals.css";
 import "./motion.css";
 
 export const metadata: Metadata = {
-  title: "После семи: лента под нагрузкой",
-  description: "Вечерняя лента о городе, музыке и ремесле. Демо подписок на FastAPI и Next.js",
+  title: {
+    default: "После семи: истории о городе, музыке и кухне",
+    template: "%s | После семи",
+  },
+  description: "Вечерняя лента о городе, музыке, кухне и дороге. Демо подписок на FastAPI и Next.js",
 };
 
 export const viewport: Viewport = {

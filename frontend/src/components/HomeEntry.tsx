@@ -6,8 +6,8 @@ export function HomeEntry({ isLoginRequired }: { isLoginRequired: boolean }) {
   return (
     <section className="entry wrap">
       <div>
-        <h1 className="entry-title">{bindShortWords("Вечерняя лента о городе, музыке и ремесле")}</h1>
-        <p className="entry-text">{bindShortWords("Подпишитесь на авторов, и их посты соберутся в вашей ленте.")}</p>
+        <h1 className="entry-title">{bindShortWords("Истории, которые вслух не рассказывают")}</h1>
+        <p className="entry-text">{bindShortWords("Город, музыка, кухня и дорога. Подпишитесь на авторов, и их посты соберутся в вашей ленте.")}</p>
       </div>
       <LoginForm isLoginRequired={isLoginRequired} />
     </section>

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,6 +11,8 @@ import { SCENE_PHOTOS } from "@/lib/scenePhotos";
 import { SESSION_COOKIE_NAME } from "@/lib/session";
 
 const TITLE = "Моя лента";
+
+export const metadata: Metadata = { title: TITLE };
 
 type FeedPageProps = {
   searchParams: Promise<{ cursor?: string }>;

@@ -54,6 +54,14 @@ export function bindShortWords(text: string): string {
   );
 }
 
+/** The non-empty lines of a text with plain single spaces, for tab titles and descriptions. */
+export function plainLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
 /** The first line of a post as its title. */
 export function previewTitle(text: string): string {
   const line = text.split("\n").find((candidate) => candidate.trim()) ?? "";
