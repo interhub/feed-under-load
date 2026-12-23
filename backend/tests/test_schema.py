@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy import Connection, event, inspect, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from feed.db import create_engine, create_session_factory
 from feed.models.base import Base
 from feed.repositories import follows, posts
 
@@ -15,6 +16,8 @@ AUTHOR_ID = 1
 CATEGORY_ID = 1
 BATCH_SIZE = 1000
 CROWD_ROWS = 20_000
+# Far above the request limit: bulk inserts are slow on a loaded machine
+CROWD_INSERT_TIMEOUT_SECONDS = 60.0
 # One author with a post per minute, all in one category and followed by everyone
 CROWD_SQL = (
     "INSERT INTO users (handle, name, bio, avatar_url)"
@@ -23,6 +26,8 @@ CROWD_SQL = (
     "INSERT INTO posts (author_id, text, media_url, created_at)"
     " SELECT :author_id, 'Bulk', 'https://a.test/b.jpg', now() - n * interval '1 minute'"
     " FROM generate_series(1, :rows) n",
+    # A trigger looks up each post; stale statistics would make that a sequential scan
+    "ANALYZE posts",
     "INSERT INTO post_categories (post_id, category_id) SELECT id, :category_id FROM posts",
     "INSERT INTO author_follows (follower_id, author_id)"
     " SELECT id, :author_id FROM users WHERE id <> :author_id",
@@ -67,6 +72,17 @@ async def _read_follower_batch(session: AsyncSession) -> object:
     return await follows.list_follower_ids(session, AUTHOR_ID, 0, BATCH_SIZE)
 
 
+async def _insert_crowd(database_url: str) -> None:
+    engine = create_engine(database_url, CROWD_INSERT_TIMEOUT_SECONDS)
+    parameters = {"rows": CROWD_ROWS, "author_id": AUTHOR_ID, "category_id": CATEGORY_ID}
+    try:
+        async with create_session_factory(engine)() as session, session.begin():
+            for statement in CROWD_SQL:
+                await session.execute(text(statement), parameters)
+    finally:
+        await engine.dispose()
+
+
 @pytest.mark.parametrize(
     ("read", "index_name"),
     [
@@ -76,14 +92,12 @@ async def _read_follower_batch(session: AsyncSession) -> object:
 )
 async def test_fallback_queries_read_rows_in_index_order(
     app: FastAPI,
+    database_url: str,
     session_factory: async_sessionmaker[AsyncSession],
     read: Callable[[AsyncSession], Awaitable[object]],
     index_name: str,
 ) -> None:
-    parameters = {"rows": CROWD_ROWS, "author_id": AUTHOR_ID, "category_id": CATEGORY_ID}
-    async with session_factory() as session, session.begin():
-        for statement in CROWD_SQL:
-            await session.execute(text(statement), parameters)
+    await _insert_crowd(database_url)
     captured: list[tuple[str, Any]] = []
 
     def capture(
