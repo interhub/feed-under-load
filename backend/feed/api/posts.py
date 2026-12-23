@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, Response
+from fastapi import APIRouter, Header, Path, Query, Response
 
 from feed.api.dependencies import CurrentUser, SessionDependency
 from feed.api.pagination import DEFAULT_PAGE_SIZE, PageCursor, PageLimit
@@ -11,10 +11,21 @@ from feed.schemas.posts import PostCreateRequest, PostResponse
 from feed.services.posts import delete_post, get_post, publish_post, read_latest_posts
 
 PUBLIC_CACHE_CONTROL = "public, s-maxage=30"
+IDEMPOTENCY_KEY_MAX_CHARS = 64
+IDEMPOTENCY_KEY_PATTERN = r"^[A-Za-z0-9_-]+$"
 
 router = APIRouter()
 
 PostId = Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)]
+IdempotencyKey = Annotated[
+    str | None,
+    Header(
+        alias="Idempotency-Key",
+        min_length=1,
+        max_length=IDEMPOTENCY_KEY_MAX_CHARS,
+        pattern=IDEMPOTENCY_KEY_PATTERN,
+    ),
+]
 
 
 @router.get("/api/posts")
@@ -38,12 +49,27 @@ async def read_post(post_id: PostId, session: SessionDependency) -> PostResponse
     return PostResponse.model_validate(await get_post(session, post_id))
 
 
-@router.post("/api/posts", status_code=201)
+@router.post(
+    "/api/posts",
+    status_code=201,
+    responses={
+        200: {"model": PostResponse, "description": "Repeat: the post already published"},
+        409: {"description": "The key was already used with another body"},
+    },
+)
 async def create_post(
-    body: PostCreateRequest, user: CurrentUser, session: SessionDependency
+    body: PostCreateRequest,
+    user: CurrentUser,
+    session: SessionDependency,
+    response: Response,
+    idempotency_key: IdempotencyKey = None,
 ) -> PostResponse:
-    post = await publish_post(session, user, body.text, body.media_url, body.category_ids)
-    return PostResponse.model_validate(post)
+    result = await publish_post(
+        session, user, body.text, body.media_url, body.category_ids, idempotency_key
+    )
+    if not result.is_new:
+        response.status_code = 200
+    return PostResponse.model_validate(result.post)
 
 
 @router.delete("/api/posts/{post_id}", status_code=204)

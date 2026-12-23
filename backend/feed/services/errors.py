@@ -12,3 +12,7 @@ class ForbiddenError(DomainError):
 
 class InvalidRequestError(DomainError):
     pass
+
+
+class ConflictError(DomainError):
+    pass

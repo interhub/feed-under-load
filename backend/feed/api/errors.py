@@ -6,13 +6,20 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
-from feed.services.errors import DomainError, ForbiddenError, InvalidRequestError, NotFoundError
+from feed.services.errors import (
+    ConflictError,
+    DomainError,
+    ForbiddenError,
+    InvalidRequestError,
+    NotFoundError,
+)
 
 logger = logging.getLogger(__name__)
 
 DOMAIN_STATUS_CODES: dict[type[DomainError], int] = {
     NotFoundError: 404,
     ForbiddenError: 403,
+    ConflictError: 409,
     InvalidRequestError: 422,
 }
 

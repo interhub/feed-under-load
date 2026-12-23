@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import Select, exists, func, or_, select, tuple_, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -17,6 +18,54 @@ async def get_visible(session: AsyncSession, post_id: int) -> Post | None:
         .options(joinedload(Post.author), selectinload(Post.categories))
     )
     return await session.scalar(statement)
+
+
+async def insert_unless_key_taken(
+    session: AsyncSession, author_id: int, text: str, media_url: str, idempotency_key: str | None
+) -> int | None:
+    """Id of the new post; None if the author already has a post with this key."""
+    statement = (
+        insert(Post)
+        .values(
+            author_id=author_id,
+            text=text,
+            media_url=media_url,
+            idempotency_key=idempotency_key,
+        )
+        .on_conflict_do_nothing(
+            index_elements=[Post.author_id, Post.idempotency_key],
+            index_where=Post.idempotency_key.is_not(None),
+        )
+        .returning(Post.id)
+    )
+    return await session.scalar(statement)
+
+
+async def add_categories(session: AsyncSession, post_id: int, category_ids: list[int]) -> None:
+    await session.execute(
+        insert(post_categories).values(
+            [{"post_id": post_id, "category_id": category_id} for category_id in category_ids]
+        )
+    )
+
+
+def _with_relations() -> Select[Post]:
+    return select(Post).options(joinedload(Post.author), selectinload(Post.categories))
+
+
+async def get_with_relations(session: AsyncSession, post_id: int) -> Post:
+    """The post even if it is deleted."""
+    return (await session.scalars(_with_relations().where(Post.id == post_id))).one()
+
+
+async def get_by_idempotency_key(
+    session: AsyncSession, author_id: int, idempotency_key: str
+) -> Post:
+    """The post even if it is deleted."""
+    statement = _with_relations().where(
+        Post.author_id == author_id, Post.idempotency_key == idempotency_key
+    )
+    return (await session.scalars(statement)).one()
 
 
 async def mark_deleted(session: AsyncSession, post_id: int, author_id: int) -> bool:

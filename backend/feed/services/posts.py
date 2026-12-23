@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from feed.models.outbox import EventType
@@ -6,8 +8,19 @@ from feed.models.users import User
 from feed.repositories import categories, outbox, posts, users
 from feed.schemas.events import PostDeletedPayload, PostPublishedPayload
 from feed.services.cursor import decode_cursor
-from feed.services.errors import ForbiddenError, InvalidRequestError, NotFoundError
+from feed.services.errors import (
+    ConflictError,
+    ForbiddenError,
+    InvalidRequestError,
+    NotFoundError,
+)
 from feed.services.post_page import PostPage, cut_page
+
+
+@dataclass(frozen=True)
+class PublishResult:
+    post: Post
+    is_new: bool
 
 
 async def get_post(session: AsyncSession, post_id: int) -> Post:
@@ -32,17 +45,32 @@ async def read_latest_posts(
 
 
 async def publish_post(
-    session: AsyncSession, author: User, text: str, media_url: str, category_ids: list[int]
-) -> Post:
+    session: AsyncSession,
+    author: User,
+    text: str,
+    media_url: str,
+    category_ids: list[int],
+    idempotency_key: str | None,
+) -> PublishResult:
+    """Publish once per key of the author; a repeat returns the first post and emits no event."""
     unique_ids = set(category_ids)
     found = await categories.list_by_ids(session, unique_ids)
     if len(found) != len(unique_ids):
         raise InvalidRequestError("Unknown category")
 
-    post = Post(author=author, text=text, media_url=media_url, categories=found, deleted_at=None)
-    session.add(post)
-    await session.flush()
-    await session.refresh(post, attribute_names=["created_at"])
+    post_id = await posts.insert_unless_key_taken(
+        session, author.id, text, media_url, idempotency_key
+    )
+    if post_id is None:
+        assert idempotency_key is not None
+        first = await posts.get_by_idempotency_key(session, author.id, idempotency_key)
+        first_body = (first.text, first.media_url, {category.id for category in first.categories})
+        if first_body != (text, media_url, unique_ids):
+            raise ConflictError("Idempotency-Key was already used with another body")
+        return PublishResult(first, is_new=False)
+
+    await posts.add_categories(session, post_id, [category.id for category in found])
+    post = await posts.get_with_relations(session, post_id)
     outbox.add_event(
         session,
         EventType.POST_PUBLISHED,
@@ -54,7 +82,7 @@ async def publish_post(
         ),
     )
     await session.commit()
-    return post
+    return PublishResult(post, is_new=True)
 
 
 async def delete_post(session: AsyncSession, post_id: int, user_id: int) -> None:

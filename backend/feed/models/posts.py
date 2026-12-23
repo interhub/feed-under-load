@@ -36,6 +36,13 @@ class Post(CreatedAtMixin, Base):
     __table_args__ = (
         Index("ix_posts_author_id_created_at_id", "author_id", text("created_at DESC"), "id"),
         Index("ix_posts_created_at_id", text("created_at DESC"), text("id DESC")),
+        Index(
+            "ix_posts_author_id_idempotency_key",
+            "author_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -43,6 +50,7 @@ class Post(CreatedAtMixin, Base):
     text: Mapped[str]
     media_url: Mapped[str]
     deleted_at: Mapped[datetime | None]
+    idempotency_key: Mapped[str | None]
 
     author: Mapped[User] = relationship(lazy="raise")
     categories: Mapped[list[Category]] = relationship(
