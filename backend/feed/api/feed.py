@@ -4,7 +4,6 @@ from feed.api.dependencies import (
     CurrentUser,
     RedisDependency,
     SessionDependency,
-    SettingsDependency,
 )
 from feed.api.pagination import DEFAULT_PAGE_SIZE, PageCursor, PageLimit
 from feed.schemas.feed import FeedResponse
@@ -22,11 +21,10 @@ async def read_own_feed(
     user: CurrentUser,
     session: SessionDependency,
     redis: RedisDependency,
-    settings: SettingsDependency,
     cursor: PageCursor = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
 ) -> FeedResponse:
-    page = await read_feed(session, redis, user.id, cursor, limit, settings.big_author_threshold)
+    page = await read_feed(session, redis, user.id, cursor, limit)
     response.headers["Cache-Control"] = PERSONAL_CACHE_CONTROL
     return FeedResponse(
         items=[PostResponse.model_validate(post) for post in page.posts],

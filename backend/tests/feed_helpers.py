@@ -1,11 +1,14 @@
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 from conftest import World
 from fastapi import FastAPI
 from httpx import AsyncClient
-from sqlalchemy import update
+from sqlalchemy import insert, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from feed.models.posts import Post, post_categories
 from feed.models.users import User
 from feed.repositories import event_stream, redis_keys
 from feed.services.consumer import consume_once
@@ -13,12 +16,11 @@ from feed.services.fanout import FanoutContext
 from feed.services.relay import relay_once
 
 Factory = async_sessionmaker[AsyncSession]
+DEFAULT_BIG_AUTHOR_THRESHOLD = 10_000
 
 
 def fanout_context(app: FastAPI) -> FanoutContext:
-    return FanoutContext(
-        app.state.redis, app.state.session_factory, app.state.settings.big_author_threshold
-    )
+    return FanoutContext(app.state.redis, app.state.session_factory)
 
 
 async def relay_all(app: FastAPI) -> int:
@@ -75,5 +77,47 @@ async def personal_ids(app: FastAPI, world: World) -> list[int]:
 
 
 async def set_followers_count(factory: Factory, user_id: int, count: int) -> None:
+    """Give the author an audience that has always been of this size."""
     async with factory() as session, session.begin():
-        await session.execute(update(User).where(User.id == user_id).values(followers_count=count))
+        await session.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(followers_count=count, pull_mode=count > DEFAULT_BIG_AUTHOR_THRESHOLD)
+        )
+
+
+async def add_user(factory: Factory, handle: str) -> int:
+    user = User(handle=handle, name=handle, bio="Bio", avatar_url=f"https://a.test/{handle}")
+    async with factory() as session, session.begin():
+        session.add(user)
+    return user.id
+
+
+async def insert_posts(
+    factory: Factory,
+    author_id: int,
+    published_at: Sequence[datetime],
+    category_id: int | None = None,
+) -> list[int]:
+    """Write many posts straight to the database; their events are not needed."""
+    rows = [
+        {
+            "author_id": author_id,
+            "text": "Bulk",
+            "media_url": "https://a.test/b.jpg",
+            "created_at": at,
+        }
+        for at in published_at
+    ]
+    async with factory() as session, session.begin():
+        post_ids = list(
+            await session.scalars(
+                insert(Post).returning(Post.id, sort_by_parameter_order=True), rows
+            )
+        )
+        if category_id is not None:
+            await session.execute(
+                insert(post_categories),
+                [{"post_id": post_id, "category_id": category_id} for post_id in post_ids],
+            )
+    return post_ids

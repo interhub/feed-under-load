@@ -11,21 +11,24 @@ from sqlalchemy.ext.asyncio import (
 from alembic import command
 
 CONNECT_TIMEOUT_SECONDS = 2.0
-QUERY_TIMEOUT_SECONDS = 5.0
+# Below the 1.5 s deadline of the Next.js server that calls the API
+REQUEST_QUERY_TIMEOUT_SECONDS = 1.0
+# The relay and the fan-out have no caller waiting on them
+WORKER_QUERY_TIMEOUT_SECONDS = 5.0
 POOL_WAIT_TIMEOUT_SECONDS = 3.0
 POOL_SIZE_CONNECTIONS = 10
 POOL_OVERFLOW_CONNECTIONS = 10
 ALEMBIC_CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 
-def create_engine(database_url: str) -> AsyncEngine:
+def create_engine(database_url: str, query_timeout_seconds: float) -> AsyncEngine:
     return create_async_engine(
         database_url,
         pool_pre_ping=True,
         pool_size=POOL_SIZE_CONNECTIONS,
         max_overflow=POOL_OVERFLOW_CONNECTIONS,
         pool_timeout=POOL_WAIT_TIMEOUT_SECONDS,
-        connect_args={"timeout": CONNECT_TIMEOUT_SECONDS, "command_timeout": QUERY_TIMEOUT_SECONDS},
+        connect_args={"timeout": CONNECT_TIMEOUT_SECONDS, "command_timeout": query_timeout_seconds},
     )
 
 

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Column, ForeignKey, Index, Table, text
+from sqlalchemy import Column, DateTime, ForeignKey, Index, Table, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from feed.models.base import Base, CreatedAtMixin
@@ -20,7 +20,14 @@ post_categories = Table(
     Base.metadata,
     Column("post_id", ForeignKey("posts.id"), primary_key=True),
     Column("category_id", ForeignKey("categories.id"), primary_key=True),
-    Index("ix_post_categories_category_id_post_id", "category_id", "post_id"),
+    # Filled from posts.created_at by a database trigger on insert
+    Column("post_created_at", DateTime(timezone=True), nullable=False),
+    Index(
+        "ix_post_categories_category_id_post_created_at_post_id",
+        "category_id",
+        text("post_created_at DESC"),
+        text("post_id DESC"),
+    ),
 )
 
 

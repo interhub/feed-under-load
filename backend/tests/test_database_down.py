@@ -8,7 +8,7 @@ from conftest import World, sign_in
 from fastapi import FastAPI
 from httpx import AsyncClient
 
-from feed.db import create_engine, create_session_factory
+from feed.db import REQUEST_QUERY_TIMEOUT_SECONDS, create_engine, create_session_factory
 
 
 @asynccontextmanager
@@ -46,7 +46,9 @@ async def test_unreachable_database_answers_503_json(
             "silent": f"127.0.0.1:{silent_port}",
             "unknown_host": "no-such-host.invalid:5432",
         }[failure]
-        engine = create_engine(f"postgresql+asyncpg://feed:feed@{address}/feed")
+        engine = create_engine(
+            f"postgresql+asyncpg://feed:feed@{address}/feed", REQUEST_QUERY_TIMEOUT_SECONDS
+        )
         healthy_factory = app.state.session_factory
         app.state.session_factory = create_session_factory(engine)
         try:

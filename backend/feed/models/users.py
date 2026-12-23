@@ -1,4 +1,4 @@
-from sqlalchemy import text
+from sqlalchemy import false, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from feed.models.base import Base, CreatedAtMixin
@@ -13,3 +13,6 @@ class User(CreatedAtMixin, Base):
     bio: Mapped[str]
     avatar_url: Mapped[str]
     followers_count: Mapped[int] = mapped_column(server_default=text("0"))
+    # Set once the audience passes the big author threshold and never cleared, so that
+    # an author hovering around the threshold does not switch the way posts reach readers
+    pull_mode: Mapped[bool] = mapped_column(server_default=false())

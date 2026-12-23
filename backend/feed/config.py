@@ -11,7 +11,8 @@ class Settings(BaseSettings):
     session_secret: SecretStr = Field(min_length=16)
     session_cookie_secure: bool = False
     seed_demo: bool = False
-    # Posts of authors with more followers are not copied into personal feeds
+    # An author whose audience passes this many followers switches to pull mode for good:
+    # their posts are no longer copied into personal feeds
     big_author_threshold: int = Field(default=10_000, ge=0)
 
 

@@ -75,4 +75,6 @@ async def _apply(context: FanoutContext, event: StreamEvent) -> None:
         case EventType.FOLLOWED:
             await fanout.backfill_follow(context, FollowPayload.model_validate_json(event.payload))
         case EventType.UNFOLLOWED:
-            pass  # feeds drop unfollowed sources when they are read
+            await fanout.forget_unfollowed(
+                context, FollowPayload.model_validate_json(event.payload)
+            )

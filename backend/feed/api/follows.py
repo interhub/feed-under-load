@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 
-from feed.api.dependencies import CurrentUser, SessionDependency
+from feed.api.dependencies import CurrentUser, SessionDependency, SettingsDependency
 from feed.schemas.common import MAX_DATABASE_ID
 from feed.schemas.follows import FollowRequest, TargetType
 from feed.services.follows import follow, unfollow
@@ -52,10 +52,10 @@ async def _read_follow_request(request: Request) -> FollowRequest:
     },
 )
 async def create_follow(
-    request: Request, user: CurrentUser, session: SessionDependency
+    request: Request, user: CurrentUser, session: SessionDependency, settings: SettingsDependency
 ) -> Response:
     body = await _read_follow_request(request)
-    await follow(session, user.id, body.target_type, body.target_id)
+    await follow(session, user.id, body.target_type, body.target_id, settings.big_author_threshold)
     if _is_form(request):
         referer = request.headers.get("referer", FALLBACK_REDIRECT_PATH)
         return RedirectResponse(referer, status_code=303)
@@ -68,5 +68,6 @@ async def remove_follow(
     target_id: Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)],
     user: CurrentUser,
     session: SessionDependency,
+    settings: SettingsDependency,
 ) -> None:
-    await unfollow(session, user.id, target_type, target_id)
+    await unfollow(session, user.id, target_type, target_id, settings.big_author_threshold)

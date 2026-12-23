@@ -1,5 +1,6 @@
 """Reading the feed of one user."""
 
+import asyncio
 import logging
 
 from redis.asyncio import Redis
@@ -8,59 +9,54 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from feed.models.posts import Post
 from feed.repositories import feed_cache, follows, posts, redis_keys
+from feed.repositories.follows import PullSource
 from feed.schemas.feed_position import FeedPosition
+from feed.schemas.follows import TargetType
 from feed.services.cursor import decode_cursor
 from feed.services.page_merge import merge_pages
 from feed.services.post_page import PostPage, cut_page
 
 # Larger than any page, so that one round is enough unless many entries are hidden
 SCAN_BATCH_ENTRIES = 100
+# Shorter than the database limit of one query, so the fallback read still fits the request
+PREPARED_READ_DEADLINE_SECONDS = 0.6
+# Намеренно: a read merges at most this many shared sets, newest follows first. Every set is
+# one more Redis range per page, so a reader of thousands of big sources would make each page
+# cost thousands of commands; posts of older pull sources beyond the cap are not shown here.
+PULL_SOURCES_PER_READ = 200
 
 logger = logging.getLogger(__name__)
 
 
 async def read_feed(
-    session: AsyncSession,
-    redis: Redis,
-    user_id: int,
-    cursor: str | None,
-    limit: int,
-    big_author_threshold: int,
+    session: AsyncSession, redis: Redis, user_id: int, cursor: str | None, limit: int
 ) -> PostPage:
     before = None if cursor is None else decode_cursor(cursor)
     wanted = limit + 1
     try:
-        found = await _read_prepared(session, redis, user_id, before, wanted, big_author_threshold)
-    except RedisError as error:
+        async with asyncio.timeout(PREPARED_READ_DEADLINE_SECONDS):
+            found = await _read_prepared(session, redis, user_id, before, wanted)
+    except (TimeoutError, RedisError) as error:
         logger.warning("feed read from the database user_id=%s error=%r", user_id, error)
+        # The deadline may have cut a query short; start the fallback on a clean transaction
+        await session.rollback()
         found = await posts.list_feed(session, user_id, wanted, before=before)
 
     return cut_page(found, limit)
 
 
 async def _read_prepared(
-    session: AsyncSession,
-    redis: Redis,
-    user_id: int,
-    before: FeedPosition | None,
-    wanted: int,
-    big_author_threshold: int,
+    session: AsyncSession, redis: Redis, user_id: int, before: FeedPosition | None, wanted: int
 ) -> list[Post]:
     if await feed_cache.is_feed_built(redis, user_id):
         await feed_cache.prolong_user_feed(redis, user_id)
     else:
-        await _rebuild_user_feed(session, redis, user_id, big_author_threshold)
+        await _rebuild_user_feed(session, redis, user_id)
 
-    big_author_ids = await follows.list_big_followed_author_ids(
-        session, user_id, big_author_threshold
-    )
-    category_ids = await follows.list_followed_category_ids(session, user_id)
-    await _load_sources(session, redis, big_author_ids, category_ids)
-    keys = [
-        redis_keys.user_feed(user_id),
-        *(redis_keys.author_source(author_id) for author_id in big_author_ids),
-        *(redis_keys.category_source(category_id) for category_id in category_ids),
-    ]
+    sources = await follows.list_pull_sources(session, user_id, PULL_SOURCES_PER_READ)
+    source_keys = {_source_key(source): source for source in sources}
+    await _load_sources(session, redis, source_keys)
+    keys = [redis_keys.user_feed(user_id), *source_keys]
 
     found: list[Post] = []
     position = before
@@ -78,33 +74,36 @@ async def _read_prepared(
     return found[:wanted]
 
 
-async def _rebuild_user_feed(
-    session: AsyncSession, redis: Redis, user_id: int, big_author_threshold: int
-) -> None:
+async def _rebuild_user_feed(session: AsyncSession, redis: Redis, user_id: int) -> None:
     # Marked active before the query: a post published meanwhile is added by the worker
     await feed_cache.mark_user_active(redis, user_id)
-    positions = await posts.list_latest_of_small_followed_authors(
-        session, user_id, big_author_threshold, feed_cache.FEED_MAX_ENTRIES
+    positions = await posts.list_latest_of_push_followed_authors(
+        session, user_id, feed_cache.FEED_MAX_ENTRIES
     )
     await feed_cache.add_to_user_feeds(redis, [user_id], positions)
     await feed_cache.mark_feed_built(redis, user_id)
     await feed_cache.prolong_user_feed(redis, user_id)
 
 
+def _source_key(source: PullSource) -> str:
+    if source.target_type is TargetType.AUTHOR:
+        return redis_keys.author_source(source.target_id)
+    return redis_keys.category_source(source.target_id)
+
+
 async def _load_sources(
-    session: AsyncSession, redis: Redis, author_ids: list[int], category_ids: list[int]
+    session: AsyncSession, redis: Redis, source_keys: dict[str, PullSource]
 ) -> None:
     """Fill the shared sets that are missing, for example after Redis was emptied."""
-    authors = {redis_keys.author_source(author_id): author_id for author_id in author_ids}
-    categories = {redis_keys.category_source(item): item for item in category_ids}
-    for key in await feed_cache.find_unloaded_sources(redis, [*authors, *categories]):
-        if key in authors:
+    for key in await feed_cache.find_unloaded_sources(redis, list(source_keys)):
+        source = source_keys[key]
+        if source.target_type is TargetType.AUTHOR:
             positions = await posts.list_latest_of_author(
-                session, authors[key], feed_cache.FEED_MAX_ENTRIES
+                session, source.target_id, feed_cache.FEED_MAX_ENTRIES
             )
         else:
             positions = await posts.list_latest_of_category(
-                session, categories[key], feed_cache.FEED_MAX_ENTRIES
+                session, source.target_id, feed_cache.FEED_MAX_ENTRIES
             )
         await feed_cache.add_positions(redis, [key], positions)
         await feed_cache.mark_source_loaded(redis, key)

@@ -1,9 +1,12 @@
-from sqlalchemy import delete, select
+from dataclasses import dataclass
+
+from sqlalchemy import delete, literal, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from feed.models.follows import AuthorFollow, CategoryFollow
 from feed.models.users import User
+from feed.schemas.follows import TargetType
 
 
 async def insert_author_follow(session: AsyncSession, follower_id: int, author_id: int) -> bool:
@@ -66,20 +69,37 @@ async def list_follower_ids(
     return list(await session.scalars(statement))
 
 
-async def list_big_followed_author_ids(
-    session: AsyncSession, follower_id: int, big_author_threshold: int
-) -> list[int]:
-    statement = (
-        select(AuthorFollow.author_id)
-        .join(User, User.id == AuthorFollow.author_id)
-        .where(
-            AuthorFollow.follower_id == follower_id,
-            User.followers_count > big_author_threshold,
+@dataclass(frozen=True)
+class PullSource:
+    """A followed source whose posts are read from its shared set, not copied to the feed."""
+
+    target_type: TargetType
+    target_id: int
+
+
+async def list_pull_sources(
+    session: AsyncSession, follower_id: int, limit: int
+) -> list[PullSource]:
+    """Followed authors in pull mode and followed categories, most recently followed first."""
+    authors = (
+        select(
+            literal(TargetType.AUTHOR.value).label("target_type"),
+            AuthorFollow.author_id.label("target_id"),
+            AuthorFollow.created_at.label("followed_at"),
         )
+        .join(User, User.id == AuthorFollow.author_id)
+        .where(AuthorFollow.follower_id == follower_id, User.pull_mode.is_(True))
     )
-    return list(await session.scalars(statement))
-
-
-async def list_followed_category_ids(session: AsyncSession, follower_id: int) -> list[int]:
-    statement = select(CategoryFollow.category_id).where(CategoryFollow.follower_id == follower_id)
-    return list(await session.scalars(statement))
+    categories = select(
+        literal(TargetType.CATEGORY.value).label("target_type"),
+        CategoryFollow.category_id.label("target_id"),
+        CategoryFollow.created_at.label("followed_at"),
+    ).where(CategoryFollow.follower_id == follower_id)
+    sources = union_all(authors, categories).subquery()
+    statement = (
+        select(sources.c.target_type, sources.c.target_id)
+        .order_by(sources.c.followed_at.desc(), sources.c.target_type, sources.c.target_id.desc())
+        .limit(limit)
+    )
+    rows = await session.execute(statement)
+    return [PullSource(TargetType(target_type), target_id) for target_type, target_id in rows]

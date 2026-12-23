@@ -8,7 +8,11 @@ from feed.services.errors import InvalidRequestError, NotFoundError
 
 
 async def follow(
-    session: AsyncSession, follower_id: int, target_type: TargetType, target_id: int
+    session: AsyncSession,
+    follower_id: int,
+    target_type: TargetType,
+    target_id: int,
+    big_author_threshold: int,
 ) -> None:
     """Subscribe once; a repeated call changes nothing and emits no event."""
     if target_type is TargetType.AUTHOR:
@@ -18,7 +22,7 @@ async def follow(
             raise NotFoundError("Author not found")
         inserted = await follows.insert_author_follow(session, follower_id, target_id)
         if inserted:
-            await users.add_followers(session, target_id, 1)
+            await users.add_followers(session, target_id, 1, big_author_threshold)
     else:
         if await categories.get_by_id(session, target_id) is None:
             raise NotFoundError("Category not found")
@@ -30,12 +34,16 @@ async def follow(
 
 
 async def unfollow(
-    session: AsyncSession, follower_id: int, target_type: TargetType, target_id: int
+    session: AsyncSession,
+    follower_id: int,
+    target_type: TargetType,
+    target_id: int,
+    big_author_threshold: int,
 ) -> None:
     if target_type is TargetType.AUTHOR:
         removed = await follows.delete_author_follow(session, follower_id, target_id)
         if removed:
-            await users.add_followers(session, target_id, -1)
+            await users.add_followers(session, target_id, -1, big_author_threshold)
     else:
         removed = await follows.delete_category_follow(session, follower_id, target_id)
 

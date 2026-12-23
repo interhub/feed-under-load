@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from feed.cache import WORKER_SOCKET_TIMEOUT_SECONDS, create_redis
 from feed.config import Settings, get_settings
-from feed.db import create_engine, create_session_factory
+from feed.db import WORKER_QUERY_TIMEOUT_SECONDS, create_engine, create_session_factory
 from feed.services.consumer import consume_once
 from feed.services.fanout import FanoutContext
 from feed.services.relay import relay_once
@@ -36,10 +36,10 @@ async def repeat(step: Callable[[], Awaitable[int]], idle_seconds: float) -> Non
 
 
 async def run(settings: Settings) -> None:
-    engine = create_engine(settings.database_url)
+    engine = create_engine(settings.database_url, WORKER_QUERY_TIMEOUT_SECONDS)
     redis = create_redis(settings.redis_url, WORKER_SOCKET_TIMEOUT_SECONDS)
     session_factory = create_session_factory(engine)
-    context = FanoutContext(redis, session_factory, settings.big_author_threshold)
+    context = FanoutContext(redis, session_factory)
     consumer_name = socket.gethostname()
     main_task = asyncio.current_task()
     assert main_task is not None

@@ -108,25 +108,26 @@ async def list_latest_of_author(
 async def list_latest_of_category(
     session: AsyncSession, category_id: int, limit: int
 ) -> list[FeedPosition]:
+    # Ordered by the copy of the post time, so the category index gives the order
     statement = (
-        _latest_positions(limit)
-        .join(post_categories, post_categories.c.post_id == Post.id)
-        .where(post_categories.c.category_id == category_id)
+        select(post_categories.c.post_created_at, post_categories.c.post_id)
+        .join(Post, Post.id == post_categories.c.post_id)
+        .where(post_categories.c.category_id == category_id, Post.deleted_at.is_(None))
+        .order_by(post_categories.c.post_created_at.desc(), post_categories.c.post_id.desc())
+        .limit(limit)
     )
     return await _read_positions(session, statement)
 
 
-async def list_latest_of_small_followed_authors(
-    session: AsyncSession, follower_id: int, big_author_threshold: int, limit: int
+async def list_latest_of_push_followed_authors(
+    session: AsyncSession, follower_id: int, limit: int
 ) -> list[FeedPosition]:
+    """Newest posts of followed authors that are not in pull mode."""
     statement = _latest_positions(limit).where(
         Post.author_id.in_(
             select(AuthorFollow.author_id)
             .join(User, User.id == AuthorFollow.author_id)
-            .where(
-                AuthorFollow.follower_id == follower_id,
-                User.followers_count <= big_author_threshold,
-            )
+            .where(AuthorFollow.follower_id == follower_id, User.pull_mode.is_(False))
         )
     )
     return await _read_positions(session, statement)

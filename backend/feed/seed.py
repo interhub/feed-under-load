@@ -58,9 +58,11 @@ POST_TEXTS = (
 POSTS_COUNT = 40
 
 
-async def seed_demo_data(session_factory: async_sessionmaker[AsyncSession]) -> None:
+async def seed_demo_data(
+    session_factory: async_sessionmaker[AsyncSession], big_author_threshold: int
+) -> None:
     await _add_content(session_factory)
-    await _add_follows(session_factory)
+    await _add_follows(session_factory, big_author_threshold)
 
 
 async def _add_content(session_factory: async_sessionmaker[AsyncSession]) -> None:
@@ -79,7 +81,9 @@ async def _add_content(session_factory: async_sessionmaker[AsyncSession]) -> Non
         await _add_posts(session, authors, categories)
 
 
-async def _add_follows(session_factory: async_sessionmaker[AsyncSession]) -> None:
+async def _add_follows(
+    session_factory: async_sessionmaker[AsyncSession], big_author_threshold: int
+) -> None:
     """A repeated or parallel follow changes nothing, so an interrupted run is just repeated."""
     async with session_factory() as session:
         user_rows = await session.execute(select(User.handle, User.id))
@@ -89,18 +93,27 @@ async def _add_follows(session_factory: async_sessionmaker[AsyncSession]) -> Non
         for follower, authors, category in DEMO_FOLLOWS:
             follower_id = user_ids[follower]
             for author in authors:
-                await follow(session, follower_id, TargetType.AUTHOR, user_ids[author])
-            await follow(session, follower_id, TargetType.CATEGORY, category_ids[category])
+                await follow(
+                    session, follower_id, TargetType.AUTHOR, user_ids[author], big_author_threshold
+                )
+            await follow(
+                session,
+                follower_id,
+                TargetType.CATEGORY,
+                category_ids[category],
+                big_author_threshold,
+            )
 
 
 def _build_user(handle: str, name: str, bio: str) -> User:
-    followers_count = BIG_AUTHOR_FOLLOWERS_COUNT if handle == BIG_AUTHOR_HANDLE else 0
+    is_big = handle == BIG_AUTHOR_HANDLE
     return User(
         handle=handle,
         name=name,
         bio=bio,
         avatar_url=f"https://picsum.photos/seed/{handle}/200/200",
-        followers_count=followers_count,
+        followers_count=BIG_AUTHOR_FOLLOWERS_COUNT if is_big else 0,
+        pull_mode=is_big,
     )
 
 

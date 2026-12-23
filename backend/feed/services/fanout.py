@@ -18,7 +18,6 @@ BACKFILL_POSTS_COUNT = 20
 class FanoutContext:
     redis: Redis
     session_factory: async_sessionmaker[AsyncSession]
-    big_author_threshold: int
 
 
 async def spread_post(context: FanoutContext, payload: PostPublishedPayload) -> None:
@@ -27,7 +26,7 @@ async def spread_post(context: FanoutContext, payload: PostPublishedPayload) -> 
 
     async with context.session_factory() as session:
         author = await users.get_by_id(session, payload.author_id)
-        if author is None or author.followers_count > context.big_author_threshold:
+        if author is None or author.pull_mode:
             return
         last_follower_id = 0
         while follower_ids := await follows.list_follower_ids(
@@ -51,12 +50,17 @@ async def backfill_follow(context: FanoutContext, payload: FollowPayload) -> Non
         return
     async with context.session_factory() as session:
         author = await users.get_by_id(session, payload.target_id)
-        if author is None or author.followers_count > context.big_author_threshold:
+        if author is None or author.pull_mode:
             return
         positions = await posts.list_latest_of_author(
             session, payload.target_id, BACKFILL_POSTS_COUNT
         )
     await feed_cache.add_to_user_feeds(context.redis, [payload.follower_id], positions)
+
+
+async def forget_unfollowed(context: FanoutContext, payload: FollowPayload) -> None:
+    """The personal feed may be full of the left source; rebuilding it brings older posts back."""
+    await feed_cache.forget_user_feed(context.redis, payload.follower_id)
 
 
 def _source_keys(payload: PostPublishedPayload | PostDeletedPayload) -> list[str]:

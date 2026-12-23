@@ -12,7 +12,10 @@ from feed.schemas.feed_position import FeedPosition
 
 FEED_MAX_ENTRIES = 1000
 ACTIVE_USER_TTL_SECONDS = 30 * 24 * 60 * 60
-COMMANDS_DEADLINE_SECONDS = 1.0
+# A shared set is reloaded from PostgreSQL at least this often
+LOADED_SOURCE_TTL_SECONDS = 60 * 60
+# Shorter than the Redis budget of a feed read
+COMMANDS_DEADLINE_SECONDS = 0.5
 # Equal scores are ordered by member text, so ids are padded to sort as numbers
 MEMBER_ID_DIGITS = 20
 
@@ -62,10 +65,31 @@ def _queue_add(pipeline: Pipeline, key: str, positions: Collection[FeedPosition]
 
 
 async def remove_post(redis: Redis, keys: Sequence[str], post_id: int) -> None:
+    """Drop the post from shared sets; a set left below its limit is reloaded on the next read."""
+    if not keys:
+        return
     async with redis.pipeline(transaction=False) as pipeline:
         for key in keys:
             pipeline.zrem(key, f"{post_id:0{MEMBER_ID_DIGITS}d}")
-        await _execute(pipeline)
+            pipeline.zcard(key)
+        replies = await _execute(pipeline)
+    sizes = replies[1::2]
+    # Older posts trimmed away earlier may now fit, and only PostgreSQL has them
+    short_keys = [
+        key for key, size in zip(keys, sizes, strict=True) if _as_int(size) < FEED_MAX_ENTRIES
+    ]
+    if short_keys:
+        await redis.delete(*(redis_keys.loaded_source(key) for key in short_keys))
+
+
+def _as_int(reply: object) -> int:
+    assert isinstance(reply, int)
+    return reply
+
+
+async def forget_user_feed(redis: Redis, user_id: int) -> None:
+    """Drop the personal feed so that the next read builds it again from PostgreSQL."""
+    await redis.delete(redis_keys.user_feed(user_id), redis_keys.built_feed(user_id))
 
 
 async def read_ranges_below(
@@ -138,4 +162,4 @@ async def find_unloaded_sources(redis: Redis, source_keys: Sequence[str]) -> lis
 
 
 async def mark_source_loaded(redis: Redis, source_key: str) -> None:
-    await redis.set(redis_keys.loaded_source(source_key), 1)
+    await redis.set(redis_keys.loaded_source(source_key), 1, ex=LOADED_SOURCE_TTL_SECONDS)
