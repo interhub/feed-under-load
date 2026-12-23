@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { compose, freshQuery, prepareSubscriber } from "./helpers";
+import { AUTHOR_HANDLE, compose, freshQuery, prepareSubscriber, readAuthorId } from "./helpers";
 
 const PAGE_LIFETIME_MS = 60_000;
 
@@ -23,6 +23,31 @@ test("a signed-in user bypasses the cache", async ({ context }) => {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const response = await context.request.get("/u/duck_walks");
     expect(response.headers()["x-cache-status"]).toBe("BYPASS");
+  }
+});
+
+test("every session cookie bypasses the cache, look-alike cookies do not", async ({ request }) => {
+  const authorToken = `${Buffer.from(String(await readAuthorId(request))).toString("base64url")}.x`;
+  const subscribe = /<button[^>]*>Подписаться</;
+  const url = `/u/${AUTHOR_HANDLE}?${freshQuery()}`;
+  for (const cookie of [
+    `session=; session=${authorToken}`,
+    `session=${authorToken}; session=`,
+    `Session=${authorToken}`,
+    `a=1, session=${authorToken}`,
+    "session",
+  ]) {
+    const response = await request.get(url, { headers: { Cookie: cookie } });
+    expect(response.headers()["x-cache-status"], cookie).toBe("BYPASS");
+  }
+  const guest = await request.get(url);
+  expect(guest.headers()["x-cache-status"]).toBe("MISS");
+  expect(await guest.text()).toMatch(subscribe);
+
+  for (const cookie of ["xsession=1", "session_hint=1"]) {
+    const response = await request.get(url, { headers: { Cookie: cookie } });
+    expect(response.headers()["x-cache-status"], cookie).toBe("HIT");
+    expect(await response.text(), cookie).toMatch(subscribe);
   }
 });
 
