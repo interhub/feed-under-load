@@ -18,16 +18,25 @@ async function openWith(browser: Browser, signals: DeviceSignals, reducedMotion:
   return { context, page, errors };
 }
 
-test("a strong device gets the decoration and no hydration errors", async ({ browser }) => {
-  const { context, page, errors } = await openWith(browser, STRONG_DEVICE, "no-preference");
-  await expect(page.locator("html")).toHaveAttribute("data-tier", "high");
-  await expect(page.getByTestId("ripples")).toBeVisible();
-  expect(errors).toEqual([]);
-  await context.close();
-});
+const STRONG_CASES: [string, DeviceSignals][] = [
+  ["desktop with 12 cores and 16 GB", { ...STRONG_DEVICE, cores: 12, memory: 16 }],
+  ["six cores and 8 GB", { ...STRONG_DEVICE, cores: 6 }],
+];
+
+for (const [name, signals] of STRONG_CASES) {
+  test(`strong device (${name}): decoration and no hydration errors`, async ({ browser }) => {
+    const { context, page, errors } = await openWith(browser, signals, "no-preference");
+    await expect(page.locator("html")).toHaveAttribute("data-tier", "high");
+    await expect(page.getByTestId("ripples")).toBeVisible();
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
 
 const WEAK_CASES: [string, DeviceSignals, "reduce" | "no-preference"][] = [
   ["two cores", { ...STRONG_DEVICE, cores: 2 }, "no-preference"],
+  ["five cores", { ...STRONG_DEVICE, cores: 5 }, "no-preference"],
+  ["budget Android with 8 cores and 4 GB", { ...STRONG_DEVICE, memory: 4 }, "no-preference"],
   ["no memory signal", { ...STRONG_DEVICE, memory: undefined }, "no-preference"],
   ["data saver", { ...STRONG_DEVICE, saveData: true }, "no-preference"],
   ["reduced motion", STRONG_DEVICE, "reduce"],

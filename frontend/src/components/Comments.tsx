@@ -2,10 +2,8 @@
 
 import { Illustration } from "@/components/Illustration";
 import { useComments } from "@/hooks/useComments";
-import { shorten } from "@/lib/format";
 
 const VISIBLE_COMMENTS = 3;
-const WORDS_PER_COMMENT = 16;
 
 export function Comments({ postId }: { postId: number }) {
   const { state, retry } = useComments(postId);
@@ -29,7 +27,7 @@ export function Comments({ postId }: { postId: number }) {
           {state.items.slice(0, VISIBLE_COMMENTS).map((comment) => (
             <li key={comment.id}>
               <strong>{comment.authorName}</strong>
-              <p>{shorten(comment.text, WORDS_PER_COMMENT)}</p>
+              <p>{comment.text}</p>
             </li>
           ))}
         </ul>

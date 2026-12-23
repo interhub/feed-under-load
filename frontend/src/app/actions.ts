@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { HANDLE_PATTERN, requestBackend } from "@/lib/backend";
+import { HANDLE_PATTERN, loadProfile, requestBackend } from "@/lib/backend";
 import { SESSION_COOKIE_NAME } from "@/lib/session";
 
 const LOGIN_PATH = "/?login=required";
+const UNAVAILABLE_PATH = "/unavailable";
 
 function readSessionCookie(response: Response) {
   const cookie = response.headers
@@ -26,8 +27,23 @@ function readSessionCookie(response: Response) {
 }
 
 export async function login(formData: FormData) {
-  const userId = Number(formData.get("user_id"));
-  const response = await requestBackend("/api/session", { body: { user_id: userId } });
+  const profile = await loadProfile(String(formData.get("handle")));
+  if (profile.kind === "unavailable") {
+    redirect(UNAVAILABLE_PATH);
+  }
+  if (profile.kind !== "ok") {
+    throw new Error(`Login failed: the user is ${profile.kind}`);
+  }
+
+  let response: Response | null = null;
+  try {
+    response = await requestBackend("/api/session", { body: { user_id: profile.data.id } });
+  } catch (error) {
+    console.error(`Login failed: ${error instanceof Error ? error.name : "unknown"}`);
+  }
+  if (!response || response.status >= 500) {
+    redirect(UNAVAILABLE_PATH);
+  }
   const session = response.ok ? readSessionCookie(response) : null;
   if (!session) {
     throw new Error(`Login failed with status ${response.status}`);

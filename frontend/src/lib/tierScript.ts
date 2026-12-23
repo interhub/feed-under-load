@@ -4,8 +4,8 @@ export const TIER_SCRIPT = `(function () {
   try {
     var n = navigator;
     high =
-      n.hardwareConcurrency > 2 &&
-      n.deviceMemory > 2 &&
+      n.hardwareConcurrency >= 6 &&
+      n.deviceMemory >= 8 &&
       !!n.connection && n.connection.saveData === false &&
       !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   } catch (e) {}

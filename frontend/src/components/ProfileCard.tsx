@@ -1,6 +1,5 @@
 import { Illustration } from "@/components/Illustration";
 import { SubscribeForm } from "@/components/SubscribeForm";
-import { shorten } from "@/lib/format";
 import type { Profile } from "@/lib/types";
 
 type ProfileCardProps = {
@@ -17,7 +16,7 @@ export function ProfileCard({ profile, isOwnProfile, hasSubscribeFailed }: Profi
         <p className="meta">
           @{profile.handle} · подписчиков: {profile.followersCount.toLocaleString("ru-RU")}
         </p>
-        <p className="lead">{shorten(profile.bio, 40)}</p>
+        <p className="lead">{profile.bio}</p>
         {!isOwnProfile && <SubscribeForm profile={profile} />}
         {hasSubscribeFailed && !isOwnProfile && !profile.isFollowing && (
           <p className="note" role="alert">

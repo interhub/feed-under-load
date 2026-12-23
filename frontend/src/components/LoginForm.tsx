@@ -1,9 +1,9 @@
 import { login } from "@/app/actions";
 
 const DEMO_USERS = [
-  { id: 1, name: "Анна" },
-  { id: 2, name: "Борис" },
-  { id: 3, name: "Вера" },
+  { handle: "anna", name: "Анна" },
+  { handle: "boris", name: "Борис" },
+  { handle: "vera", name: "Вера" },
 ];
 
 export function LoginForm() {
@@ -12,7 +12,7 @@ export function LoginForm() {
       <p>Войти без пароля как</p>
       <div className="login-buttons">
         {DEMO_USERS.map((user) => (
-          <button key={user.id} type="submit" name="user_id" value={user.id} className="button">
+          <button key={user.handle} type="submit" name="handle" value={user.handle} className="button">
             {user.name}
           </button>
         ))}

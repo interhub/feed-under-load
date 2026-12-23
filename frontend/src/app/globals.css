@@ -181,6 +181,10 @@ section > .button,
   max-width: 40rem;
 }
 
+.post-text {
+  white-space: pre-line;
+}
+
 .comments {
   max-width: 40rem;
   min-height: 14rem;
