@@ -88,6 +88,8 @@ async def is_processed(redis: Redis, day: date, event_id: str) -> bool:
 async def acknowledge(redis: Redis, entry_id: str, day: date, event_id: str) -> None:
     """Remember the event and release its entry in one step."""
     async with redis.pipeline(transaction=True) as pipeline:
+        # Intentional: the day's set has no size cap, a dropped id would let its event run twice.
+        # The key lifetime bounds it: about 432 000 ids a day at 5 posts a second
         pipeline.sadd(redis_keys.processed_events(day), event_id)
         pipeline.expire(redis_keys.processed_events(day), PROCESSED_EVENTS_TTL_SECONDS)
         pipeline.xack(redis_keys.EVENT_STREAM, redis_keys.CONSUMER_GROUP, entry_id)

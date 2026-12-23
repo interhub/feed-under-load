@@ -35,7 +35,7 @@ async def relay_once(
             ],
         )
         await outbox.mark_published(session, [event.id for event in events])
-        # Намеренно: followers_count and pull_mode trail the follows. A count in the follow
+        # Intentional: followers_count and pull_mode trail the follows. A count in the follow
         # request would hold the author's row until that commit, and parallel follows of one
         # author would queue past the request query limit. Here a batch changes each author
         # once, last before the commit that marks its events published, so a follow is counted

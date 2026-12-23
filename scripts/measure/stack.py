@@ -34,7 +34,9 @@ CALL_COMMENTS = (
     f"print({COMMENTS_READY_LINE!r},flush=True)\n"
     "for line in iter(sys.stdin.readline,''):\n"
     " started=time.perf_counter()\n"
-    " body=u.urlopen(sys.argv[1].format(post_id=int(line)),timeout=10).read()\n"
+    " try: body=u.urlopen(sys.argv[1].format(post_id=int(line)),timeout=10).read()\n"
+    # 503 with {"status":"unavailable"} is one of the answers being measured
+    " except u.HTTPError as error: body=error.read()\n"
     " elapsed_ms=(time.perf_counter()-started)*1000\n"
     " print(json.dumps({'elapsed_ms':elapsed_ms,'body':json.loads(body)}),flush=True)"
 )
