@@ -6,6 +6,7 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     COMMENTS_URL: http://comments:8000
     SESSION_SECRET: ${SESSION_SECRET:-local-demo-session-secret}
+    SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     SEED_DEMO: ${SEED_DEMO:-1}
     BIG_AUTHOR_THRESHOLD: ${BIG_AUTHOR_THRESHOLD:-10000}
   depends_on:
@@ -76,13 +77,15 @@ services:
 
   frontend:
     build: ./frontend
+    environment:
+      BACKEND_URL: http://backend:8000
     depends_on:
       backend:
         condition: service_healthy
       comments:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
       interval: 5s
       timeout: 3s
       retries: 10

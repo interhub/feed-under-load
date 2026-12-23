@@ -1,0 +1,36 @@
+export type Author = {
+  id: number;
+  handle: string;
+  name: string;
+};
+
+export type Post = {
+  id: number;
+  text: string;
+  createdAt: string;
+  author: Author;
+  categories: string[];
+};
+
+export type Profile = Author & {
+  bio: string;
+  followersCount: number;
+  isFollowing: boolean;
+};
+
+export type FeedPage = {
+  items: Post[];
+  nextCursor: string | null;
+};
+
+export type Comment = {
+  id: number;
+  authorName: string;
+  text: string;
+};
+
+export type LoadResult<T> =
+  | { kind: "ok"; data: T }
+  | { kind: "not_found" }
+  | { kind: "unauthorized" }
+  | { kind: "unavailable" };
