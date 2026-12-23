@@ -1,10 +1,10 @@
 """The four measurements."""
 
 import asyncio
+import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from itertools import count
 
 import httpx
 from report import Report
@@ -19,6 +19,7 @@ from stack import (
     redis_command,
     run_browser,
 )
+from targets import Target, bypass_post_page, cold_post_page, fresh_comments
 
 GUEST_REQUESTS = 100
 PAGE_REQUESTS = 20
@@ -45,25 +46,24 @@ READER_HANDLE = "boris"
 PUBLISHER_HANDLE = "vera"
 CLICK_AUTHOR_HANDLE = "duck_walks"
 
-_probe_numbers = count()
 
-
-def _probe(path: str) -> str:
-    """An address nobody asked for yet, so that no cache holds it."""
-    return f"{path}?probe={time.time_ns()}-{next(_probe_numbers)}"
-
-
-def _timed_get(client: httpx.Client, url: str) -> tuple[httpx.Response, float]:
+def _timed_get(
+    client: httpx.Client, url: str, headers: dict[str, str] | None = None
+) -> tuple[httpx.Response, float]:
     started_at = time.perf_counter()
-    response = client.get(url)
+    response = client.get(url, headers=headers)
     elapsed_ms = (time.perf_counter() - started_at) * 1000
     response.raise_for_status()
     return response, elapsed_ms
 
 
+def _timed_target(client: httpx.Client, target: Target) -> tuple[httpx.Response, float]:
+    return _timed_get(client, target.path, target.headers)
+
+
 def _read_latest_post() -> dict[str, object]:
     with open_client() as client:
-        response, _ = _timed_get(client, _probe("/api/posts"))
+        response, _ = _timed_get(client, "/api/posts")
         post: dict[str, object] = response.json()["items"][0]
     return post
 
@@ -104,7 +104,7 @@ def _count_post_renders() -> int:
 
 
 def measure_cache(report: Report) -> None:
-    url = _probe(f"/posts/{_read_latest_post()['id']}")
+    url = cold_post_page(int(str(_read_latest_post()["id"]))).path
     renders_before = _count_post_renders()
     cold = parallel_gets(url, GUEST_REQUESTS)
     renders = _count_post_renders() - renders_before
@@ -120,10 +120,10 @@ def measure_cache(report: Report) -> None:
         raise MeasureError(f"expected 1 backend render, got {renders}")
 
 
-def _time_unavailable(client: httpx.Client, post_id: object, samples: int) -> list[float]:
+def _time_unavailable(client: httpx.Client, post_id: int, samples: int) -> list[float]:
     elapsed_samples = []
     for _ in range(samples):
-        response, elapsed = _timed_get(client, _probe(f"/api/posts/{post_id}/comments"))
+        response, elapsed = _timed_target(client, fresh_comments(post_id))
         if response.json()["status"] != "unavailable":
             raise MeasureError("comments answered in spite of the delay")
         elapsed_samples.append(elapsed)
@@ -131,11 +131,11 @@ def _time_unavailable(client: httpx.Client, post_id: object, samples: int) -> li
 
 
 def measure_slow_comments(report: Report) -> None:
-    post_id = _read_latest_post()["id"]
-    with _signed_in(CLICKER_HANDLE) as (client, _), comments_delay(COMMENTS_DELAY_MS):
+    post_id = int(str(_read_latest_post()["id"]))
+    with open_client() as client, comments_delay(COMMENTS_DELAY_MS):
         page_samples = []
         for _ in range(PAGE_REQUESTS):
-            response, elapsed = _timed_get(client, _probe(f"/posts/{post_id}"))
+            response, elapsed = _timed_target(client, bypass_post_page(post_id))
             if response.headers.get("x-cache-status") != "BYPASS" or "<h1>" not in response.text:
                 raise MeasureError("the post page was not rendered past the cache")
             page_samples.append(elapsed)
@@ -147,7 +147,17 @@ def measure_slow_comments(report: Report) -> None:
             _time_unavailable(client, post_id, CLOSED_BREAKER_SAMPLES),
         )
         time.sleep(BREAKER_WINDOW_SECONDS)
-        note_samples = run_browser("note", {"postId": post_id, "runs": CLOSED_BREAKER_SAMPLES})
+        page = bypass_post_page(post_id)
+        comments = [fresh_comments(post_id).path for _ in range(CLOSED_BREAKER_SAMPLES)]
+        note_samples = run_browser(
+            "note",
+            {
+                "pagePath": page.path,
+                "cookie": page.cookie,
+                "commentsPaths": comments,
+                "runs": CLOSED_BREAKER_SAMPLES,
+            },
+        )
         report.add_latency("slow comments: note visible in the browser", note_samples)
         _time_unavailable(client, post_id, BREAKER_TRIP_REQUESTS)
         report.add_latency(
@@ -157,7 +167,7 @@ def measure_slow_comments(report: Report) -> None:
     # One successful call closes the breaker, so the stack is left as it was
     time.sleep(BREAKER_RECOVERY_SECONDS)
     with open_client() as client:
-        _timed_get(client, _probe(f"/api/posts/{post_id}/comments"))
+        _timed_target(client, fresh_comments(post_id))
 
 
 def measure_early_click(report: Report) -> None:
@@ -281,6 +291,10 @@ def _forget_feeds(feed_key: str, publisher_id: int, category_id: object) -> None
     keys = [feed_key, f"{feed_key}:built", f"{feed_key}:active"]
     for source_key in (f"source:category:{category_id}", f"source:author:{publisher_id}"):
         keys += [source_key, f"{source_key}:loaded"]
+    sys.stderr.write(
+        f"dropping Redis keys {' '.join(keys)}: some may predate the run, but the measurement "
+        "posts displaced their entries; they are caches rebuilt from the database\n"
+    )
     redis_command("DEL", *keys)
 
 

@@ -9,13 +9,15 @@ const NOTE_TEXT = "Комментарии загрузим позже.";
 const WAIT_TIMEOUT_MS = 20_000;
 const POLL_PAUSE_MS = 20;
 
-async function timeNote(context, { postId }, run) {
+async function timeNote(context, { baseUrl, pagePath, cookie, commentsPaths }, run) {
+  const [name, value] = cookie.split("=");
+  await context.addCookies([{ name, value, url: baseUrl }]);
   const page = await context.newPage();
   // An address of its own, so that nginx cannot answer with stale cached comments
   await page.route("**/api/posts/*/comments", (route) =>
-    route.continue({ url: `${route.request().url()}?probe=${Date.now()}-${run}` }),
+    route.continue({ url: new URL(commentsPaths[run], baseUrl).href }),
   );
-  await page.goto(`/posts/${postId}?probe=${Date.now()}-${run}`, { waitUntil: "commit" });
+  await page.goto(pagePath, { waitUntil: "commit" });
   const shown = await page.waitForFunction(
     (text) => document.body?.innerText.includes(text) && performance.now(),
     NOTE_TEXT,
