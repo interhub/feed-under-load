@@ -1,0 +1,178 @@
+[
+  {
+    "metric": "cache: backend renders for 100 parallel guests",
+    "value": 1,
+    "unit": "renders",
+    "sample_size": 100,
+    "date": "2026-12-23T02:09:10+00:00",
+    "error": null
+  },
+  {
+    "metric": "cache: share of HIT, cold page",
+    "value": 99.0,
+    "unit": "%",
+    "sample_size": 100,
+    "date": "2026-12-23T02:09:10+00:00",
+    "error": null
+  },
+  {
+    "metric": "cache: HIT while the page is being filled, p50",
+    "value": 518.1,
+    "unit": "ms",
+    "sample_size": 99,
+    "date": "2026-12-23T02:09:10+00:00",
+    "error": null
+  },
+  {
+    "metric": "cache: HIT while the page is being filled, p95",
+    "value": 523.9,
+    "unit": "ms",
+    "sample_size": 99,
+    "date": "2026-12-23T02:09:10+00:00",
+    "error": null
+  },
+  {
+    "metric": "cache: HIT of a warm page, p50",
+    "value": 8.2,
+    "unit": "ms",
+    "sample_size": 100,
+    "date": "2026-12-23T02:09:10+00:00",
+    "error": null
+  },
+  {
+    "metric": "cache: HIT of a warm page, p95",
+    "value": 9.2,
+    "unit": "ms",
+    "sample_size": 100,
+    "date": "2026-12-23T02:09:10+00:00",
+    "error": null
+  },
+  {
+    "metric": "slow comments: post page HTML, p50",
+    "value": 6.9,
+    "unit": "ms",
+    "sample_size": 20,
+    "date": "2026-12-23T02:09:10+00:00",
+    "error": null
+  },
+  {
+    "metric": "slow comments: post page HTML, p95",
+    "value": 8.3,
+    "unit": "ms",
+    "sample_size": 20,
+    "date": "2026-12-23T02:09:10+00:00",
+    "error": null
+  },
+  {
+    "metric": "slow comments: API unavailable, breaker closed, p50",
+    "value": 813.0,
+    "unit": "ms",
+    "sample_size": 5,
+    "date": "2026-12-23T02:09:25+00:00",
+    "error": null
+  },
+  {
+    "metric": "slow comments: API unavailable, breaker closed, p95",
+    "value": 817.4,
+    "unit": "ms",
+    "sample_size": 5,
+    "date": "2026-12-23T02:09:25+00:00",
+    "error": null
+  },
+  {
+    "metric": "slow comments: note visible in the browser, p50",
+    "value": 897.5,
+    "unit": "ms",
+    "sample_size": 5,
+    "date": "2026-12-23T02:09:43+00:00",
+    "error": null
+  },
+  {
+    "metric": "slow comments: note visible in the browser, p95",
+    "value": 914.9,
+    "unit": "ms",
+    "sample_size": 5,
+    "date": "2026-12-23T02:09:43+00:00",
+    "error": null
+  },
+  {
+    "metric": "slow comments: API unavailable, breaker open, p50",
+    "value": 4.9,
+    "unit": "ms",
+    "sample_size": 10,
+    "date": "2026-12-23T02:09:47+00:00",
+    "error": null
+  },
+  {
+    "metric": "slow comments: API unavailable, breaker open, p95",
+    "value": 8.5,
+    "unit": "ms",
+    "sample_size": 10,
+    "date": "2026-12-23T02:09:47+00:00",
+    "error": null
+  },
+  {
+    "metric": "early click: click to stored subscription, p50",
+    "value": 72.6,
+    "unit": "ms",
+    "sample_size": 5,
+    "date": "2026-12-23T02:10:01+00:00",
+    "error": null
+  },
+  {
+    "metric": "early click: click to stored subscription, p95",
+    "value": 77.7,
+    "unit": "ms",
+    "sample_size": 5,
+    "date": "2026-12-23T02:10:01+00:00",
+    "error": null
+  },
+  {
+    "metric": "early click: runs stored before any script arrived",
+    "value": 5,
+    "unit": "runs",
+    "sample_size": 5,
+    "date": "2026-12-23T02:10:01+00:00",
+    "error": null
+  },
+  {
+    "metric": "feed: GET /api/feed with a full feed, p50",
+    "value": 6.0,
+    "unit": "ms",
+    "sample_size": 200,
+    "date": "2026-12-23T02:10:05+00:00",
+    "error": null
+  },
+  {
+    "metric": "feed: GET /api/feed with a full feed, p95",
+    "value": 7.3,
+    "unit": "ms",
+    "sample_size": 200,
+    "date": "2026-12-23T02:10:05+00:00",
+    "error": null
+  },
+  {
+    "metric": "feed: Redis memory of one feed:{id}",
+    "value": 102824,
+    "unit": "bytes",
+    "sample_size": 1000,
+    "date": "2026-12-23T02:10:05+00:00",
+    "error": null
+  },
+  {
+    "metric": "feed: publish to visible in a follower feed, p50",
+    "value": 508.0,
+    "unit": "ms",
+    "sample_size": 10,
+    "date": "2026-12-23T02:10:09+00:00",
+    "error": null
+  },
+  {
+    "metric": "feed: publish to visible in a follower feed, p95",
+    "value": 523.5,
+    "unit": "ms",
+    "sample_size": 10,
+    "date": "2026-12-23T02:10:09+00:00",
+    "error": null
+  }
+]
