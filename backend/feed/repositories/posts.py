@@ -5,6 +5,7 @@ from sqlalchemy import (
     ColumnElement,
     Select,
     SQLColumnExpression,
+    Subquery,
     exists,
     func,
     or_,
@@ -17,6 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, joinedload, selectinload
+from sqlalchemy.sql.selectable import LateralFromClause
 
 from feed.models.follows import AuthorFollow, CategoryFollow
 from feed.models.posts import Post, post_categories
@@ -161,13 +163,12 @@ def _older_than(
     ]
 
 
-def _newest_feed_post_ids(
-    user_id: int, sources: FeedSources, limit: int, before: FeedPosition | None
-) -> Select[int]:
-    """Ids of the newest live posts of the sources, each once, from the index of every source."""
-    authors = _source_authors(user_id, sources).subquery("source_authors")
+def _newest_of_each_author(
+    authors: Subquery, limit: int, before: FeedPosition | None
+) -> LateralFromClause:
+    """Up to `limit` newest live posts of every author in `authors`, from the author index."""
     author_post = aliased(Post)
-    of_author = (
+    return (
         select(author_post.id.label("post_id"), author_post.created_at.label("created_at"))
         .where(
             author_post.author_id == authors.c.author_id,
@@ -178,6 +179,14 @@ def _newest_feed_post_ids(
         .limit(limit)
         .lateral("author_posts")
     )
+
+
+def _newest_feed_post_ids(
+    user_id: int, sources: FeedSources, limit: int, before: FeedPosition | None
+) -> Select[int]:
+    """Ids of the newest live posts of the sources, each once, from the index of every source."""
+    authors = _source_authors(user_id, sources).subquery("source_authors")
+    of_author = _newest_of_each_author(authors, limit, before)
     categories = _source_categories(user_id, sources).subquery("source_categories")
     category_post = aliased(Post)
     of_category = (
@@ -281,12 +290,18 @@ async def list_latest_of_category(
 async def list_latest_of_push_followed_authors(
     session: AsyncSession, follower_id: int, limit: int
 ) -> list[FeedPosition]:
-    """Newest posts of followed authors that are not in pull mode."""
-    statement = _latest_positions(limit).where(
-        Post.author_id.in_(
-            select(AuthorFollow.author_id)
-            .join(User, User.id == AuthorFollow.author_id)
-            .where(AuthorFollow.follower_id == follower_id, User.pull_mode.is_(False))
-        )
+    """Newest posts of followed authors that are not in pull mode, read author by author."""
+    authors = (
+        select(AuthorFollow.author_id)
+        .join(User, User.id == AuthorFollow.author_id)
+        .where(AuthorFollow.follower_id == follower_id, User.pull_mode.is_(False))
+        .subquery("push_authors")
+    )
+    of_author = _newest_of_each_author(authors, limit, None)
+    statement = (
+        select(of_author.c.created_at, of_author.c.post_id)
+        .select_from(authors.join(of_author, true()))
+        .order_by(of_author.c.created_at.desc(), of_author.c.post_id.desc())
+        .limit(limit)
     )
     return await _read_positions(session, statement)

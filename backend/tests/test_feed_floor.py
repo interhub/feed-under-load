@@ -1,8 +1,10 @@
 """Paging the feed past the oldest entry of a set cut at its size limit."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from conftest import World, sign_in
 from fastapi import FastAPI
 from feed_helpers import (
@@ -17,12 +19,15 @@ from feed_helpers import (
     set_followers_count,
 )
 from httpx import AsyncClient
+from redis.asyncio import Redis
 from sqlalchemy import func, update
 from test_database_down import closed_port
 
+from feed.api.pagination import MAX_PAGE_SIZE
 from feed.cache import REQUEST_SOCKET_TIMEOUT_SECONDS, create_redis
 from feed.models.posts import Post
-from feed.repositories import feed_cache
+from feed.repositories import feed_cache, redis_keys
+from feed.repositories.feed_cache import CachedSet, SetWindow
 from feed.schemas.feed_position import FeedPosition
 from feed.services.cursor import encode_cursor
 
@@ -35,6 +40,8 @@ PAGES_BEFORE_FLUSH = 10
 BIG_AUDIENCE_FOLLOWERS = 20_000
 OLD_AUTHOR_POSTS_COUNT = feed_cache.FEED_MAX_ENTRIES
 NEW_AUTHOR_POSTS_COUNT = 300
+# More hidden entries at the top than a full page leaves room for in one Redis round
+HIDDEN_TOP_ENTRIES_COUNT = 60
 
 
 @dataclass(frozen=True)
@@ -189,3 +196,61 @@ async def test_active_reader_following_an_author_pages_through_all_their_posts(
     ids = await feed_ids(client, limit=PAGE_SIZE)
 
     assert ids == new_ids + old_ids
+
+
+async def _push_feed_with_hidden_top(
+    client: AsyncClient, world: World, factory: Factory
+) -> list[int]:
+    """A built personal feed whose newest entries are posts deleted after it was built."""
+    push_times = [_minutes_ago(number + 1) for number in range(PUSH_POSTS_COUNT)]
+    push_ids = await insert_posts(factory, world.author_id, push_times)
+    await sign_in(client, world.reader_id)
+    await follow(client, "author", world.author_id)
+    await read_page(client)
+    await _mark_deleted(factory, push_ids[:HIDDEN_TOP_ENTRIES_COUNT])
+    return push_ids[HIDDEN_TOP_ENTRIES_COUNT:]
+
+
+async def test_hidden_entries_at_the_top_still_give_a_full_page_in_order(
+    client: AsyncClient, world: World, session_factory: Factory
+) -> None:
+    live_ids = await _push_feed_with_hidden_top(client, world, session_factory)
+
+    body = await read_page(client, limit=MAX_PAGE_SIZE)
+
+    assert [item["id"] for item in body["items"]] == live_ids[:MAX_PAGE_SIZE]
+    assert body["next_cursor"] is not None
+
+
+async def test_floor_raised_between_rounds_gives_every_post_once_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+    app: FastAPI,
+    client: AsyncClient,
+    world: World,
+    session_factory: Factory,
+) -> None:
+    newest_author_id = await add_user(session_factory, "newest")
+    await set_followers_count(session_factory, newest_author_id, BIG_AUDIENCE_FOLLOWERS)
+    newest_ids = await insert_posts(session_factory, newest_author_id, [_minutes_ago(0)])
+    await sign_in(client, world.reader_id)
+    await follow(client, "author", newest_author_id)
+    live_ids = await _push_feed_with_hidden_top(client, world, session_factory)
+    mark_key = redis_keys.loaded_source(redis_keys.author_source(newest_author_id))
+    real_read_windows = feed_cache.read_windows
+    rounds: list[FeedPosition | None] = []
+
+    async def read_with_mark_lost_before_second_round(
+        redis: Redis, cached_sets: Sequence[CachedSet], before: FeedPosition | None, count: int
+    ) -> list[SetWindow]:
+        rounds.append(before)
+        if len(rounds) == 2:
+            await redis.delete(mark_key)
+        return await real_read_windows(redis, cached_sets, before, count)
+
+    monkeypatch.setattr(feed_cache, "read_windows", read_with_mark_lost_before_second_round)
+
+    ids = await feed_ids(client, limit=MAX_PAGE_SIZE)
+
+    assert rounds[0] is None
+    assert rounds[1] is not None
+    assert ids == newest_ids + live_ids

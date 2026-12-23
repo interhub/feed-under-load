@@ -39,6 +39,19 @@ redis.call('SET', KEYS[2], 1, 'EX', ARGV[2])
 redis.call('EXPIRE', KEYS[4], ARGV[2])
 return 1
 """
+# Drops a post from shared sets. A set left below its size limit loses its "loaded" mark in the
+# same step: older posts trimmed away earlier may now fit and only PostgreSQL has them, so no
+# read may see the shorter set still marked whole.
+# KEYS: every set followed by its "loaded" mark. ARGV: member, size limit.
+REMOVE_POST_SCRIPT = """
+for index = 1, #KEYS, 2 do
+    redis.call('ZREM', KEYS[index], ARGV[1])
+    if redis.call('ZCARD', KEYS[index]) < tonumber(ARGV[2]) then
+        redis.call('DEL', KEYS[index + 1])
+    end
+end
+return 1
+"""
 
 
 async def _within_deadline[Reply](pending: Awaitable[Reply]) -> Reply:
@@ -90,18 +103,9 @@ async def remove_post(redis: Redis, keys: Sequence[str], post_id: int) -> None:
     """Drop the post from shared sets; a set left below its limit is reloaded on the next read."""
     if not keys:
         return
-    async with redis.pipeline(transaction=False) as pipeline:
-        for key in keys:
-            pipeline.zrem(key, _member(post_id))
-            pipeline.zcard(key)
-        replies = await _execute(pipeline)
-    sizes = replies[1::2]
-    # Older posts trimmed away earlier may now fit, and only PostgreSQL has them
-    short_keys = [
-        key for key, size in zip(keys, sizes, strict=True) if _as_int(size) < FEED_MAX_ENTRIES
-    ]
-    if short_keys:
-        await redis.delete(*(redis_keys.loaded_source(key) for key in short_keys))
+    script_keys = [name for key in keys for name in (key, redis_keys.loaded_source(key))]
+    script = redis.register_script(REMOVE_POST_SCRIPT)
+    await _within_deadline(script(keys=script_keys, args=[_member(post_id), FEED_MAX_ENTRIES]))
 
 
 def _member(post_id: int) -> str:

@@ -92,6 +92,13 @@ def raise_floor(floor: FeedPosition | None, windows: Sequence[SetWindow]) -> Fee
     return max(bounds, default=None)
 
 
+def drop_below_floor(found: list[Post], floor: FeedPosition | None) -> list[Post]:
+    """Posts that the sets still vouch for under a floor raised by a later round."""
+    if floor is None:
+        return found
+    return [post for post in found if FeedPosition.of(post.created_at, post.id) >= floor]
+
+
 def _is_whole(window: SetWindow) -> bool:
     # A set filled from PostgreSQL and never trimmed holds every post of its sources
     return window.filled and window.size < feed_cache.FEED_MAX_ENTRIES
@@ -131,6 +138,11 @@ async def _read_prepared(
     while len(found) < wanted:
         windows = await feed_cache.read_windows(redis, cached_sets, position, SCAN_BATCH_ENTRIES)
         floor = raise_floor(floor, windows)
+        # Intentional: a set can lose its fill mark between rounds, so a later round may raise
+        # the floor. Posts of earlier rounds below it are dropped and PostgreSQL reads them again
+        # from the new floor: the page gets no repeat, and a floor fixed at the first round would
+        # skip the posts of a set emptied in between.
+        found = drop_below_floor(found, floor)
         batch = merge_pages([window.positions for window in windows], position, SCAN_BATCH_ENTRIES)
         vouched = [entry for entry in batch if floor is None or entry >= floor]
         if vouched:

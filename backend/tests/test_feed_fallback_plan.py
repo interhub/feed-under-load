@@ -1,7 +1,7 @@
-"""The PostgreSQL part of a feed read reads the indexes of the followed sources."""
+"""The PostgreSQL reads of a feed use the indexes of the followed sources."""
 
 import json
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator, Sized
 from typing import Any
 
 import pytest
@@ -10,9 +10,10 @@ from fastapi import FastAPI
 from feed_helpers import Factory, read_page
 from httpx import AsyncClient
 from sqlalchemy import event, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from feed.db import create_engine, create_session_factory
-from feed.repositories import posts
+from feed.repositories import feed_cache, posts
 from feed.repositories.posts import FeedSources
 from feed.schemas.feed_position import FeedPosition
 
@@ -77,10 +78,11 @@ def _plan_nodes(node: dict[str, Any]) -> Iterator[dict[str, Any]]:
         yield from _plan_nodes(child)
 
 
-async def _scans_of_posts_in_feed_read(
-    factory: Factory, world: World, sources: FeedSources, before: FeedPosition | None
-) -> tuple[int, list[tuple[str, str]]]:
-    """Read the feed from PostgreSQL and explain every statement the read sent."""
+FeedQuery = Callable[[AsyncSession], Awaitable[Sized]]
+
+
+async def _scans_of_posts(factory: Factory, query: FeedQuery) -> tuple[int, list[tuple[str, str]]]:
+    """Run the query and explain every statement it sent."""
     captured: list[tuple[str, Any]] = []
 
     def capture(
@@ -93,9 +95,7 @@ async def _scans_of_posts_in_feed_read(
         sync_engine = connection.sync_engine
         event.listen(sync_engine, "before_cursor_execute", capture)
         try:
-            found = await posts.list_feed(
-                session, world.reader_id, sources, PAGE_LIMIT, before=before
-            )
+            found = await query(session)
         finally:
             event.remove(sync_engine, "before_cursor_execute", capture)
         scans: list[tuple[str, str]] = []
@@ -111,6 +111,17 @@ async def _scans_of_posts_in_feed_read(
                 if node.get("Relation Name") == "posts"
             ]
     return len(found), scans
+
+
+async def _scans_of_posts_in_feed_read(
+    factory: Factory, world: World, sources: FeedSources, before: FeedPosition | None
+) -> tuple[int, list[tuple[str, str]]]:
+    """Read the feed from PostgreSQL and explain every statement the read sent."""
+
+    async def read(session: AsyncSession) -> Sized:
+        return await posts.list_feed(session, world.reader_id, sources, PAGE_LIMIT, before=before)
+
+    return await _scans_of_posts(factory, read)
 
 
 def _assert_reads_only_source_indexes(scans: list[tuple[str, str]]) -> None:
@@ -148,4 +159,20 @@ async def test_reader_of_rare_sources_reads_them_from_source_indexes(
     found, scans = await _scans_of_posts_in_feed_read(session_factory, world, sources, before)
 
     assert found == RARE_POSTS_COUNT - int(with_cursor)
+    _assert_reads_only_source_indexes(scans)
+
+
+async def test_rebuild_for_a_reader_of_one_rare_author_reads_its_index(
+    app: FastAPI, world: World, database_url: str, session_factory: Factory
+) -> None:
+    await _run_slow_sql(database_url, CROWD_SQL + FOLLOW_RARE_SQL, world)
+
+    async def rebuild(session: AsyncSession) -> Sized:
+        return await posts.list_latest_of_push_followed_authors(
+            session, world.reader_id, feed_cache.FEED_MAX_ENTRIES
+        )
+
+    found, scans = await _scans_of_posts(session_factory, rebuild)
+
+    assert found == RARE_POSTS_COUNT
     _assert_reads_only_source_indexes(scans)
