@@ -38,6 +38,7 @@ FEED_ENTRIES = 1000
 PUBLISH_CONCURRENCY = 10
 FANOUT_DEADLINE_SECONDS = 180.0
 POLL_PAUSE_SECONDS = 0.01
+SHOWN_FAILED_IDS = 5
 
 CLICKER_HANDLE = "anna"
 READER_HANDLE = "boris"
@@ -229,14 +230,11 @@ def measure_feed(report: Report) -> None:
     published: list[int] = []
     with (
         _signed_in(READER_HANDLE) as (reader, reader_id),
-        _signed_in(PUBLISHER_HANDLE) as (
-            publisher,
-            _,
-        ),
+        _signed_in(PUBLISHER_HANDLE) as (publisher, publisher_id),
     ):
         feed_key = f"feed:{reader_id}"
         try:
-            with _follow_kept(reader, PUBLISHER_HANDLE) as publisher_id:
+            with _follow_kept(reader, PUBLISHER_HANDLE):
                 # The first read builds the feed and marks the reader active
                 _timed_get(reader, "/api/feed")
                 follow = {"target_type": "author", "target_id": publisher_id}
@@ -253,10 +251,37 @@ def measure_feed(report: Report) -> None:
                     delays.append((time.perf_counter() - started_at) * 1000)
                 report.add_latency("feed: publish to visible in a follower feed", delays)
         finally:
-            for post_id in published:
-                publisher.delete(f"/api/posts/{post_id}").raise_for_status()
-            # Without the marks the next read builds the feed again from the database
-            redis_command("DEL", feed_key, f"{feed_key}:built", f"{feed_key}:active")
+            failed_ids = _delete_posts(publisher, published)
+            if failed_ids:
+                shown_ids = ", ".join(str(post_id) for post_id in failed_ids[:SHOWN_FAILED_IDS])
+                report.add_failure(
+                    "feed: removal of measurement posts",
+                    f"{len(failed_ids)} of {len(published)} deletes failed (ids {shown_ids})",
+                )
+            _forget_feeds(feed_key, publisher_id, category_id)
+
+
+def _delete_posts(publisher: httpx.Client, post_ids: list[int]) -> list[int]:
+    """Try every delete, so that one refused post leaves no others behind; return the failed."""
+    failed_ids = []
+    for post_id in post_ids:
+        try:
+            publisher.delete(f"/api/posts/{post_id}").raise_for_status()
+        except httpx.HTTPError:
+            failed_ids.append(post_id)
+    return failed_ids
+
+
+def _forget_feeds(feed_key: str, publisher_id: int, category_id: object) -> None:
+    """Drop the sets the measurement filled, so the next read rebuilds them from the database.
+
+    A thousand measurement posts push the real ones out of the capped sets of the author and
+    the category, and their withdrawal leaves the sets empty while the loaded marks stay.
+    """
+    keys = [feed_key, f"{feed_key}:built", f"{feed_key}:active"]
+    for source_key in (f"source:category:{category_id}", f"source:author:{publisher_id}"):
+        keys += [source_key, f"{source_key}:loaded"]
+    redis_command("DEL", *keys)
 
 
 def _read_full_feed(report: Report, reader: httpx.Client, feed_key: str) -> None:
