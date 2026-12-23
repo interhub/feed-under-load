@@ -1,0 +1,47 @@
+---
+description: Checks before a change is merged - concurrency, feed correctness, shared cache, time limits, hydration, public repository hygiene
+globs: backend/**,comments/**,frontend/**,nginx/**,docker-compose.yml
+alwaysApply: true
+---
+
+# feed-under-load: checks before merge
+
+## How to use
+- Go through the list while planning a change and again before the merge.
+- A check that applies has a test or a recorded measurement; otherwise it is named as an open risk in the merge description.
+
+## 1. Concurrency and repeats
+- Two identical requests at once leave one row: a database constraint exists, not only a read before the write.
+- An event delivered twice changes nothing the second time.
+- A change and its event are saved in one transaction.
+- A worker that dies in the middle of a batch continues without loss.
+
+## 2. Feed correctness
+- One post reaches the reader once, even when it matches several subscriptions.
+- A deleted post and an unsubscribed source are not shown, also from already prepared feeds.
+- Cursor pages neither repeat nor skip posts when new posts appear between requests or two posts share a timestamp.
+- Every Redis collection has a size limit; the feed is rebuildable after Redis is emptied.
+
+## 3. Numbers that grow
+- Work per request and per event is bounded: batches, limits, indexes for every filter and sort.
+- Ask what happens at the largest audience, not the average one.
+
+## 4. Shared cache
+- A response for a signed-in user is never stored in the shared cache and never served from it.
+- A cached response carries no `Set-Cookie`.
+- Everything that changes the response body is part of the cache key, including the `RSC` and `Next-Router-Prefetch` headers.
+
+## 5. A neighbour service does not answer
+- Every call has a connect limit, a read limit and a total deadline shorter than that of its caller.
+- Retries happen at one level only, only for safe requests and within the remaining budget.
+- The page stays usable when the neighbour is slow or down, and says so.
+
+## 6. Hydration and devices
+- An action pressed before the scripts load is not lost.
+- Server and first client render produce the same markup.
+- The page works at phone width with reduced motion and without optional browser APIs.
+
+## 7. Public repository
+- No secrets, personal data, home folder paths or names of outside companies and projects in files or commit messages.
+- `make up` works on a fresh clone without manual steps.
+- The documents state only what was measured or checked.

@@ -1,0 +1,38 @@
+---
+description: Python style and anti-patterns of the backend and comments services. Read before writing or editing any .py file
+globs: backend/**/*.py,comments/**/*.py
+alwaysApply: false
+---
+
+# feed-under-load: Python code style
+
+## Anti-patterns (read first)
+- A blocking call inside `async def` (`time.sleep`, synchronous clients, file reads in a request path).
+- A network or database call without a time limit.
+- Retries at two levels at once (inside a client and around it).
+- `except Exception: pass`, or catching broadly and returning a default that hides the failure.
+- An ORM model returned from an endpoint instead of a response schema.
+- A query per row inside a loop; load the batch with one statement.
+- "Check then insert" without a database constraint behind it.
+
+## Naming
+- Whole-word names (`subscriber_batch`, `comments_response`); no single letters except a numeric loop index.
+- Constants are UPPER_SNAKE_CASE with the unit in the name (`FEED_MAX_ENTRIES`, `READ_TIMEOUT_SECONDS`). No magic numbers inside functions.
+- One subject per module; split by subject, not by line count.
+
+## Types and data
+- Every function has argument and return types; `list[str]`, `dict[int, str]`, never bare `list` or `dict`.
+- Pydantic models at boundaries (HTTP, events); `@dataclass(frozen=True)` for values passed between internal layers.
+- Configuration is read only through `Settings` in `backend/feed/config.py`; no `os.environ` elsewhere in `feed`.
+- Small functions with early returns, at most two levels of nesting.
+
+## Errors
+- Catch the narrowest exception, only where it can be handled (a boundary: HTTP handler, external client, worker loop).
+- A caught error is logged with context through `logging` and either turned into an explicit result or re-raised.
+- No `print`; use `logging.getLogger(__name__)`.
+
+## Comments
+- English only, short, and only for the reason behind a constraint. No history, no TODO markers, no commented-out code.
+
+## What the tools already check
+- `make lint` runs `ruff check` and `ruff format --check`; `make typecheck` runs `mypy` in strict mode. Rule sets are in `backend/pyproject.toml` and `comments/pyproject.toml`.

@@ -1,0 +1,38 @@
+---
+description: Next.js 15 App Router and React rules - server and client components, data loading, caching safety, weak phones. Read before editing anything in frontend
+globs: frontend/**/*.ts,frontend/**/*.tsx,frontend/**/*.css
+alwaysApply: false
+---
+
+# feed-under-load: Next.js and React
+
+## Structure
+- Routes in `frontend/src/app`, shared components in `frontend/src/components`, logic without React in `frontend/src/lib`, hooks in `frontend/src/hooks`.
+- Imports use the `@/` alias. Components are PascalCase files, hooks and lib modules camelCase.
+- A `page.tsx` loads data and composes sections; it holds no large markup of its own.
+
+## Server and client components
+- Server components by default. `"use client"` only for the smallest part that needs state, effects or events.
+- Props crossing into a client component are minimal and serializable.
+- A mutation that must work before hydration is a `<form action={serverAction}>`.
+- Heavy interactive parts are loaded with `next/dynamic`.
+
+## Data and time limits
+- Every server `fetch` has a time limit (`AbortSignal.timeout`) and states its caching explicitly.
+- A slow secondary block (comments) never blocks the HTML of the page: it is requested by the client and has its own unavailable state.
+
+## Shared cache safety
+- Guest HTML can be served to many people from nginx: it must not contain personal data and must not set cookies.
+- Server markup is the same for every device; no `User-Agent` branching.
+
+## Hydration and weak devices
+- No `window`, `navigator`, random values or current time during render.
+- Animations are switched by CSS through a `data-*` attribute and respect `prefers-reduced-motion`.
+- Images have explicit dimensions, `srcset` and `sizes`.
+
+## Types
+- TypeScript strict with `noUncheckedIndexedAccess`; no `any`, no non-null assertions on external data.
+- Data from the network is checked before use.
+
+## What the tools already check
+- `make lint` runs ESLint with `next/core-web-vitals`, `make typecheck` runs `next typegen` and `tsc`.

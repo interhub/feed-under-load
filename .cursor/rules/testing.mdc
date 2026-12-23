@@ -1,0 +1,30 @@
+---
+description: When a test is required, what runs against real PostgreSQL and Redis, how to run. Read before changing behaviour or writing a test
+globs: backend/tests/**/*.py,comments/tests/**/*.py
+alwaysApply: false
+---
+
+# feed-under-load: tests
+
+## When a test is required
+- Every new rule, branch or response field gets a test.
+- A fixed bug first gets a test that fails on the old code.
+
+## What runs where
+- Unit tests cover pure decisions and need no containers.
+- Flows that depend on constraints, transactions, sorted sets or streams run against real PostgreSQL and Redis, never against fakes of them.
+- Concurrency is tested with `asyncio.gather` over separate database sessions; assert both "nothing lost" and "nothing doubled".
+- Repeated delivery of one event is tested for every consumer.
+- Time limits are tested with a slow dependency and an assertion on the elapsed time with a margin.
+
+## How to write
+- Files are `tests/test_<subject>.py`; a test name states the behaviour (`test_repeated_subscribe_keeps_one_row`).
+- Each test creates its own data and does not depend on the order of tests.
+- Endpoints are called through `httpx.AsyncClient` with `ASGITransport`, as in `backend/tests/test_health.py`.
+- No sleeps as synchronization; wait for the observable state with a deadline.
+
+## When to change an existing test
+- Only when the required behaviour changed. A failing test is not edited to match the code.
+
+## How to run
+- `make test`

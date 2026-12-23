@@ -1,0 +1,39 @@
+---
+description: Layers of the FastAPI services - routers, services, repositories, clients, worker. Read before adding an endpoint, a query, a Redis key or an outgoing call
+globs: backend/**/*.py,comments/**/*.py
+alwaysApply: false
+---
+
+# feed-under-load: FastAPI layering
+
+## Scope
+- Where backend code lives and which layer may call which. Language style is in python-code-style.mdc, tests are in testing.mdc.
+
+## Layers of `backend/feed`
+- `api/`: one router module per resource (`api/health.py`). A handler validates input, calls one service function and returns a response schema. No SQL and no Redis commands.
+- `services/`: business rules and orchestration. No `Request`, `Response` or `HTTPException`.
+- `repositories/`: SQLAlchemy 2 async queries and Redis commands. One module per aggregate. No business decisions.
+- `clients/`: outgoing HTTP to other services with their time limits.
+- `models/` holds ORM models, `schemas/` holds Pydantic models of requests and responses.
+- Calls go `api -> services -> repositories | clients`, never upwards.
+- Pure decisions are functions without I/O: recipients of a post, merging of pages, cursor encoding.
+- Unit tests of those functions need no containers.
+
+## Application wiring
+- `create_app()` in `backend/feed/main.py` includes routers. Engines, Redis and HTTP clients are created in the lifespan and handed to handlers through `Depends`, not module globals.
+- `backend/feed/worker.py` is the entry of the background process; it reuses the same services.
+
+## Data
+- PostgreSQL is the source of truth; Redis holds only what can be rebuilt from it.
+- Every schema change is an Alembic revision in `backend/alembic/versions`.
+- Uniqueness is enforced by a constraint; inserts that may repeat use `ON CONFLICT`.
+- A change and the event about it are written in one transaction.
+- Redis key names are built by functions in one module, never formatted at call sites.
+- Lists are paginated by a cursor, never by an offset.
+
+## Time limits
+- Each outgoing call sets connect and read limits and a total deadline through `asyncio.timeout`.
+- An inner deadline is always shorter than the deadline of its caller.
+
+## Comments service
+- `comments/comments_app` is a separate deployable and imports nothing from `feed`.
