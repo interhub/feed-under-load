@@ -13,7 +13,7 @@ from test_comments_client import raw_server
 from feed.clients.circuit_breaker import CircuitBreakerSettings
 from feed.config import Settings
 
-COMMENT = {"id": 1, "author_name": "Duck", "text": "Hi", "created_at": "2026-01-01T12:00:00Z"}
+COMMENT = {"id": 1, "author_name": "Olga", "text": "Hi", "created_at": "2026-01-01T12:00:00Z"}
 
 
 @pytest.fixture

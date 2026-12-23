@@ -11,51 +11,18 @@ from feed.models.users import User
 from feed.repositories import outbox, users
 from feed.schemas.events import PostPublishedPayload
 from feed.schemas.follows import TargetType
+from feed.seed_content import AUTHORS, CATEGORIES, DEMO_FOLLOWS, DEMO_USERS, POSTS
 from feed.services.follows import follow
 
 SEED_LOCK_ID = 710_001
 BIG_AUTHOR_FOLLOWERS_COUNT = 15_000
 POSTS_INTERVAL_MINUTES = 37
-
-# handle, name, bio
-DEMO_USERS = (
-    ("anna", "Анна", "Читает про путешествия и еду."),
-    ("boris", "Борис", "Любит прогулки и фотографии."),
-    ("vera", "Вера", "Собирает идеи для выходных."),
-)
-AUTHORS = (
-    ("mops_official", "Мопс Бублик", "Большой блог о маленьких радостях."),
-    ("duck_walks", "Утка на прогулке", "Маршруты вдоль воды."),
-    ("green_window", "Зелёное окно", "Растения на подоконнике."),
-    ("slow_kitchen", "Неспешная кухня", "Простые домашние рецепты."),
-    ("paper_trails", "Бумажные тропы", "Скетчи и заметки из поездок."),
-    ("morning_run", "Утренняя пробежка", "Спорт без рекордов."),
-)
+LARGE_PHOTO_POSTS_COUNT = 12
+LARGE_PHOTO_WIDTH_PIXELS = 1600
+SMALL_PHOTO_WIDTH_PIXELS = 960
+AVATAR_WIDTH_PIXELS = 320
+COVER_WIDTH_PIXELS = 1600
 BIG_AUTHOR_HANDLE = AUTHORS[0][0]
-# demo user handle, followed author handles, followed category slug
-DEMO_FOLLOWS = (
-    ("anna", (BIG_AUTHOR_HANDLE, "slow_kitchen", "paper_trails"), "travel"),
-    ("boris", (BIG_AUTHOR_HANDLE, "duck_walks", "morning_run"), "nature"),
-    ("vera", (BIG_AUTHOR_HANDLE, "green_window", "paper_trails", "duck_walks"), "hobby"),
-)
-# slug, title
-CATEGORIES = (
-    ("nature", "Природа"),
-    ("food", "Еда"),
-    ("travel", "Путешествия"),
-    ("hobby", "Хобби"),
-)
-POST_TEXTS = (
-    "Туман над прудом и ни одного прохожего. Отличное начало дня.",
-    "Испекли яблочный пирог. Корицы много не бывает.",
-    "Нашли тихий маршрут через старый парк, всего сорок минут пешком.",
-    "Первый росток базилика. Ждали две недели.",
-    "Нарисовал вокзал, пока ждал поезд.",
-    "Пять километров в спокойном темпе и горячий чай после.",
-    "Суп из тыквы получился гуще, чем планировали, и это хорошо.",
-    "Утки вернулись к мостику. Пересчитали: все на месте.",
-)
-POSTS_COUNT = 40
 
 
 async def seed_demo_data(session_factory: async_sessionmaker[AsyncSession]) -> None:
@@ -70,8 +37,8 @@ async def _add_content(session_factory: async_sessionmaker[AsyncSession]) -> Non
         if await users.get_by_handle(session, DEMO_USERS[0][0]) is not None:
             return
 
-        authors = [_build_user(*fields) for fields in AUTHORS]
-        session.add_all([_build_user(*fields) for fields in DEMO_USERS])
+        authors = [_build_author(*fields) for fields in AUTHORS]
+        session.add_all([_build_demo_user(*fields) for fields in DEMO_USERS])
         session.add_all(authors)
         categories = [Category(slug=slug, title=title) for slug, title in CATEGORIES]
         session.add_all(categories)
@@ -84,6 +51,9 @@ async def _add_follows(session_factory: async_sessionmaker[AsyncSession]) -> Non
     async with session_factory() as session:
         user_rows = await session.execute(select(User.handle, User.id))
         user_ids = {handle: user_id for handle, user_id in user_rows}
+        # The database holds demo content with other authors: nobody to follow here
+        if BIG_AUTHOR_HANDLE not in user_ids:
+            return
         category_rows = await session.execute(select(Category.slug, Category.id))
         category_ids = {slug: category_id for slug, category_id in category_rows}
         for follower, authors, category in DEMO_FOLLOWS:
@@ -93,13 +63,19 @@ async def _add_follows(session_factory: async_sessionmaker[AsyncSession]) -> Non
             await follow(session, follower_id, TargetType.CATEGORY, category_ids[category])
 
 
-def _build_user(handle: str, name: str, bio: str) -> User:
+def _build_demo_user(handle: str, name: str, bio: str) -> User:
+    return User(handle=handle, name=name, bio=bio, avatar_url="")
+
+
+def _build_author(handle: str, name: str, bio: str) -> User:
+    slug = handle.replace("_", "-")
     is_big = handle == BIG_AUTHOR_HANDLE
     return User(
         handle=handle,
         name=name,
         bio=bio,
-        avatar_url=f"https://picsum.photos/seed/{handle}/200/200",
+        avatar_url=f"/photos/avatar-{slug}-{AVATAR_WIDTH_PIXELS}.webp",
+        cover_url=f"/photos/cover-{slug}-{COVER_WIDTH_PIXELS}.webp",
         followers_count=BIG_AUTHOR_FOLLOWERS_COUNT if is_big else 0,
         pull_mode=is_big,
     )
@@ -109,17 +85,19 @@ async def _add_posts(
     session: AsyncSession, authors: list[User], categories: list[Category]
 ) -> None:
     now = datetime.now(UTC)
+    authors_by_handle = {author.handle: author for author in authors}
+    categories_by_slug = {category.slug: category for category in categories}
+    first_large_number = len(POSTS) - LARGE_PHOTO_POSTS_COUNT
     posts: list[Post] = []
-    for number in range(POSTS_COUNT):
-        chosen = [categories[number % len(categories)]]
-        if number % 3 == 0:
-            chosen.append(categories[(number + 1) % len(categories)])
+    for number, content in enumerate(POSTS):
+        is_large = number >= first_large_number
+        width = LARGE_PHOTO_WIDTH_PIXELS if is_large else SMALL_PHOTO_WIDTH_PIXELS
         post = Post(
-            author=authors[number % len(authors)],
-            text=POST_TEXTS[number % len(POST_TEXTS)],
-            media_url=f"https://picsum.photos/seed/post-{number + 1}/800/600",
-            categories=chosen,
-            created_at=now - timedelta(minutes=(POSTS_COUNT - number) * POSTS_INTERVAL_MINUTES),
+            author=authors_by_handle[content.author],
+            text=f"{content.title}\n{content.body}",
+            media_url=f"/photos/{content.photo}-{width}.webp",
+            categories=[categories_by_slug[slug] for slug in content.categories],
+            created_at=now - timedelta(minutes=(len(POSTS) - number) * POSTS_INTERVAL_MINUTES),
         )
         session.add(post)
         posts.append(post)

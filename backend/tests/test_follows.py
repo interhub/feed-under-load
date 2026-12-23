@@ -35,6 +35,7 @@ async def test_profile_shows_the_follow_state_of_the_viewer(
         "name": "Author",
         "bio": "Writes",
         "avatar_url": "https://a.test/a",
+        "cover_url": None,
         "followers_count": 0,
         "is_following": False,
     }
