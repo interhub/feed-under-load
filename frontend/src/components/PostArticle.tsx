@@ -30,10 +30,12 @@ export function PostArticle({ post, children }: PostArticleProps) {
           {rest && (
             <details>
               <summary>Читать дальше</summary>
-              <p className="story-text">{bindShortWords(rest)}</p>
+              <p className="story-text" data-motion="enter">
+                {bindShortWords(rest)}
+              </p>
             </details>
           )}
-          <Link href={`/u/${post.author.handle}`} prefetch={false} className="button">
+          <Link href={`/u/${post.author.handle}`} prefetch={false} className="button" data-motion="press">
             Страница автора
           </Link>
         </div>

@@ -19,7 +19,14 @@ export function LoginForm({ isLoginRequired }: { isLoginRequired: boolean }) {
       </div>
       <div className="login-buttons">
         {DEMO_USERS.map((user) => (
-          <button key={user.handle} type="submit" name="handle" value={user.handle} className="button">
+          <button
+            key={user.handle}
+            type="submit"
+            name="handle"
+            value={user.handle}
+            className="button"
+            data-motion="press"
+          >
             {user.name}
           </button>
         ))}

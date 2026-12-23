@@ -1,0 +1,40 @@
+/* Motion tied to the classes of this site: photos, cards of posts and links. */
+@keyframes photo-drift {
+  to { scale: var(--motion-drift-scale); }
+}
+
+.link,
+.byline-name,
+.post-link {
+  transition: text-decoration-color var(--motion-state) var(--motion-ease-state);
+}
+
+.post-photo {
+  transition: scale var(--motion-press) var(--motion-ease-out);
+}
+.post:active .post-photo {
+  scale: var(--motion-press-scale);
+}
+
+.post-photo img {
+  transition:
+    opacity var(--motion-photo) var(--motion-ease-state),
+    scale var(--motion-zoom) var(--motion-ease-out);
+}
+.post-photo img[data-loading] {
+  opacity: var(--motion-photo-from);
+}
+@media (hover: hover) and (pointer: fine) {
+  .post:hover .post-photo img {
+    scale: var(--motion-zoom-scale);
+  }
+}
+
+/* The mark is set by PhotoDrift, on strong devices only. */
+[data-drift="running"] img,
+[data-drift="paused"] img {
+  animation: photo-drift var(--motion-drift) var(--motion-ease-in-out) both;
+}
+[data-drift="paused"] img {
+  animation-play-state: paused;
+}

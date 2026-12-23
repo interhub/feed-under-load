@@ -8,8 +8,6 @@ import { parseFeed } from "@/lib/parse";
 import type { Post } from "@/lib/types";
 
 const MORE_TIMEOUT_MS = 4000;
-const APPEAR_STEP_MS = 40;
-const APPEAR_MAX_DELAY_MS = 200;
 const PLURAL_RULES = new Intl.PluralRules("ru-RU");
 
 type Loaded = { posts: Post[]; cursor: string | null };
@@ -147,9 +145,7 @@ export function MorePosts({
             post={post}
             index={firstCount + index}
             hasAuthors={hasAuthors}
-            appearDelayMs={
-              index < freshStart ? undefined : Math.min((index - freshStart) * APPEAR_STEP_MS, APPEAR_MAX_DELAY_MS)
-            }
+            isAdded={index >= freshStart}
           />
         ))}
       </ul>

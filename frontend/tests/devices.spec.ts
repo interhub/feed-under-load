@@ -37,23 +37,32 @@ for (const [name, signals] of STRONG_CASES) {
   });
 }
 
-const WEAK_CASES: [string, DeviceSignals, "reduce" | "no-preference"][] = [
-  ["two cores", { ...STRONG_DEVICE, cores: 2 }, "no-preference"],
-  ["five cores", { ...STRONG_DEVICE, cores: 5 }, "no-preference"],
-  ["budget Android with 8 cores and 4 GB", { ...STRONG_DEVICE, memory: 4 }, "no-preference"],
-  ["no memory signal", { ...STRONG_DEVICE, memory: undefined }, "no-preference"],
-  ["data saver", { ...STRONG_DEVICE, saveData: true }, "no-preference"],
-  ["reduced motion", STRONG_DEVICE, "reduce"],
+type LightCase = { signals: DeviceSignals; reducedMotion?: "reduce"; isWeak?: boolean };
+
+const LIGHT_CASES: [string, LightCase][] = [
+  ["two cores", { signals: { ...STRONG_DEVICE, cores: 2 }, isWeak: true }],
+  ["five cores", { signals: { ...STRONG_DEVICE, cores: 5 } }],
+  ["budget Android with 8 cores and 4 GB", { signals: { ...STRONG_DEVICE, memory: 4 } }],
+  ["old Android with 2 GB", { signals: { ...STRONG_DEVICE, memory: 2 }, isWeak: true }],
+  ["no memory signal", { signals: { ...STRONG_DEVICE, memory: undefined } }],
+  ["data saver", { signals: { ...STRONG_DEVICE, saveData: true }, isWeak: true }],
+  ["reduced motion", { signals: STRONG_DEVICE, reducedMotion: "reduce" }],
 ];
 
-for (const [name, signals, motion] of WEAK_CASES) {
-  test(`weak device (${name}): the opening photo stands still, no animation`, async ({ browser }) => {
-    const { context, page, errors } = await openWith(browser, signals, motion);
-    await expect(page.locator("html")).toHaveAttribute("data-tier", "low");
+for (const [name, { signals, reducedMotion, isWeak = false }] of LIGHT_CASES) {
+  test(`light version (${name}): the opening photo stands still, short motion follows the settings`, async ({ browser }) => {
+    const { context, page, errors } = await openWith(browser, signals, reducedMotion ?? "no-preference");
+    const root = page.locator("html");
+    await expect(root).toHaveAttribute("data-tier", "low");
     await expect(page.locator("[data-drift]")).toHaveAttribute("data-drift", "");
     expect(await countPhotoAnimations(page)).toBe(0);
+    if (isWeak) {
+      await expect(root).toHaveAttribute("data-motion-level", "low");
+    } else {
+      await expect(root).not.toHaveAttribute("data-motion-level");
+    }
     const transition = await page.locator(".button").first().evaluate((node) => getComputedStyle(node).transitionDuration);
-    expect(transition).toBe("0s");
+    expect(transition).toBe(reducedMotion ? "0s" : "0.14s, 0.18s");
     expect(errors).toEqual([]);
     await context.close();
   });

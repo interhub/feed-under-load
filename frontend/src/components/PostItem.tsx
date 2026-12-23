@@ -19,16 +19,12 @@ type PostItemProps = {
   isFirstOnPage?: boolean;
   hasAuthors: boolean;
   /** Set for a post that has just been added under the ones on the screen. */
-  appearDelayMs?: number;
+  isAdded?: boolean;
 };
 
-export function PostItem({ post, index, isFirstOnPage = false, hasAuthors, appearDelayMs }: PostItemProps) {
-  const isAdded = appearDelayMs !== undefined;
+export function PostItem({ post, index, isFirstOnPage = false, hasAuthors, isAdded = false }: PostItemProps) {
   return (
-    <li
-      className={isAdded ? "post-added" : undefined}
-      style={isAdded ? { animationDelay: `${appearDelayMs}ms` } : undefined}
-    >
+    <li data-motion={isAdded ? "enter reveal" : "reveal"}>
       <article className="post">
         <div className="post-photo">
           <Photo

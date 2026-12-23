@@ -13,7 +13,7 @@ export function Comments({ postId }: { postId: number }) {
     <section className="comments" aria-live="polite" data-testid="comments">
       <h2>Комментарии</h2>
       {state.status === "loading" && (
-        <div className="skeleton" aria-hidden="true">
+        <div className="skeleton" aria-hidden="true" data-motion="skeleton">
           {SKELETON_ROWS.map((row) => (
             <span key={row} />
           ))}
@@ -22,14 +22,14 @@ export function Comments({ postId }: { postId: number }) {
       {state.status === "unavailable" && (
         <div className="comments-later">
           <p>Комментарии загрузим позже.</p>
-          <button type="button" className="button button-quiet" onClick={retry}>
+          <button type="button" className="button button-quiet" onClick={retry} data-motion="press">
             Повторить
           </button>
         </div>
       )}
       {state.status === "ok" && state.items.length === 0 && <p className="note">Пока тихо.</p>}
       {state.status === "ok" && state.items.length > 0 && (
-        <ul className="comment-list">
+        <ul className="comment-list" data-motion="list">
           {state.items.slice(0, VISIBLE_COMMENTS).map((comment) => (
             <li key={comment.id}>
               <Avatar name={comment.authorName} />

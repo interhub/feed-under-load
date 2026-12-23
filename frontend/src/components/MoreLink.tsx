@@ -11,7 +11,14 @@ type MoreLinkProps = {
 export function MoreLink({ href, isLoading, hasFailed, onClick }: MoreLinkProps) {
   return (
     <div className="more">
-      <Link href={href} prefetch={false} className="button" aria-disabled={isLoading || undefined} onClick={onClick}>
+      <Link
+        href={href}
+        prefetch={false}
+        className="button"
+        aria-disabled={isLoading || undefined}
+        onClick={onClick}
+        data-motion="press"
+      >
         {isLoading ? "Загружаем" : "Показать ещё"}
       </Link>
       {hasFailed && (

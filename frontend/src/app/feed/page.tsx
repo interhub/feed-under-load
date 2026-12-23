@@ -29,7 +29,7 @@ export default async function MyFeedPage({ searchParams }: FeedPageProps) {
   if (result.kind !== "ok") {
     return (
       <Scene title={TITLE} text="Войдите, и здесь соберутся посты ваших авторов." photoUrl={SCENE_PHOTOS.guestFeed}>
-        <Link href="/" prefetch={false} className="button">
+        <Link href="/" prefetch={false} className="button" data-motion="press">
           Войти
         </Link>
       </Scene>
@@ -40,7 +40,7 @@ export default async function MyFeedPage({ searchParams }: FeedPageProps) {
   if (items.length === 0) {
     return (
       <Scene title={TITLE} text="Пока пусто. Начните с автора, который пишет о музыке." photoUrl={SCENE_PHOTOS.emptyFeed}>
-        <Link href="/u/rehearsal" prefetch={false} className="button">
+        <Link href="/u/rehearsal" prefetch={false} className="button" data-motion="press">
           Открыть «Репетицию»
         </Link>
       </Scene>

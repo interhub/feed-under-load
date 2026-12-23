@@ -9,7 +9,7 @@ export default function PhotoDrift() {
 
   useEffect(() => {
     const photo = document.querySelector<HTMLElement>("[data-drift]");
-    if (!photo) {
+    if (!photo || typeof IntersectionObserver !== "function") {
       return;
     }
     const observer = new IntersectionObserver((entries) => {

@@ -6,7 +6,11 @@ import type { Profile } from "@/lib/types";
 
 export function SubscribeForm({ profile }: { profile: Profile }) {
   if (profile.isFollowing) {
-    return <p className="subscribed">Вы подписаны</p>;
+    return (
+      <p className="subscribed" data-motion="pop">
+        Вы подписаны
+      </p>
+    );
   }
   return (
     <form action={subscribe}>

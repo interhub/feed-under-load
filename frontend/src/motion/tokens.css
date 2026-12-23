@@ -1,0 +1,56 @@
+/* The only file with numbers. Change the feel of the whole site here. */
+:root {
+  --motion-press: 140ms;
+  --motion-state: 180ms;
+  --motion-enter: 240ms;
+  --motion-stagger: 40ms;
+  --motion-wait: 200ms;
+  --motion-pulse: 900ms;
+  --motion-photo: 420ms;
+  --motion-zoom: 700ms;
+  --motion-drift: 20s;
+
+  --motion-shift: 12px;
+  --motion-press-scale: 0.98;
+  --motion-pop-scale: 0.92;
+  --motion-pulse-to: 0.5;
+  --motion-photo-from: 0;
+  --motion-zoom-scale: 1.035;
+  --motion-drift-scale: 1.05;
+
+  --motion-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-ease-state: ease;
+  --motion-ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
+  --motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    --motion-spring: linear(
+      0, 0.042, 0.146, 0.28, 0.424, 0.563, 0.688, 0.794,
+      0.879, 0.943, 0.99, 1.021, 1.039, 1.048, 1.05, 1.047,
+      1.042, 1.035, 1.028, 1.021, 1.015, 1.01, 1.006, 1.002,
+      1, 0.999, 0.998, 0.998, 0.998, 0.998, 1
+    );
+  }
+}
+
+/* Everything stands still: effects.css switches off CSS motion, core/ starts none of its own. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-enter: 0ms;
+    --motion-stagger: 0ms;
+    --motion-press-scale: 1;
+    --motion-photo-from: 1;
+    --motion-zoom-scale: 1;
+  }
+}
+
+/* Weak phone, set by core/start. */
+:root[data-motion-level="low"] {
+  --motion-stagger: 0ms;
+  --motion-spring: var(--motion-ease-out);
+  --motion-pulse-to: 1;
+  --motion-photo-from: 1;
+  --motion-zoom-scale: 1;
+}

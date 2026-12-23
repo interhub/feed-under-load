@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useSyncExternalStore } from "react";
 
-const PhotoDrift = dynamic(() => import("@/components/PhotoDrift"), { ssr: false });
+const PhotoDrift = dynamic(() => import("@/motion/PhotoDrift"), { ssr: false });
 
 // The tier is set once before the first paint and never changes
 const subscribeToNothing = () => () => {};

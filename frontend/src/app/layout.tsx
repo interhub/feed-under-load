@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 import { FONT_CLASSES } from "@/app/fonts";
 import { StrongDeviceParts } from "@/components/StrongDeviceParts";
 import { TIER_SCRIPT } from "@/lib/tierScript";
+import { MotionRoot } from "@/motion";
 
 import "./globals.css";
-import "./motion.css";
 
 export const metadata: Metadata = {
   title: {
@@ -58,6 +58,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
           </div>
         </footer>
         <StrongDeviceParts />
+        <MotionRoot />
       </body>
     </html>
   );

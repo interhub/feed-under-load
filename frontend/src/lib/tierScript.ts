@@ -1,4 +1,7 @@
-/** Runs before the first paint; any missing signal means a weak device. */
+/**
+ * Runs before the first paint. "high" lets in the heavy parts and needs every signal; "low" says only that
+ * they stay out. A phone that hides its memory is not weak: short motion works there, see src/motion.
+ */
 export const TIER_SCRIPT = `(function () {
   var high = false;
   try {

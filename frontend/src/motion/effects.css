@@ -1,0 +1,63 @@
+/* Entering keyframes have only "from": without this file everything is simply visible. */
+@keyframes motion-enter {
+  from { opacity: 0; translate: 0 var(--motion-shift); }
+}
+@keyframes motion-wait {
+  from { opacity: 0; }
+}
+@keyframes motion-pulse {
+  to { opacity: var(--motion-pulse-to); }
+}
+
+[data-motion~="press"] {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    scale var(--motion-press) var(--motion-ease-out),
+    background-color var(--motion-state) var(--motion-ease-state);
+}
+[data-motion~="press"]:active:not(:disabled) {
+  scale: var(--motion-press-scale);
+}
+
+[data-motion~="enter"],
+[data-motion~="list"] > * {
+  animation: motion-enter var(--motion-enter) var(--motion-ease-out) backwards;
+}
+
+/* Neighbours enter one after another; from the sixth on they come together. */
+[data-motion~="list"] > :nth-child(2),
+[data-motion~="enter"] + [data-motion~="enter"] {
+  animation-delay: var(--motion-stagger);
+}
+[data-motion~="list"] > :nth-child(3),
+[data-motion~="enter"] + [data-motion~="enter"] + [data-motion~="enter"] {
+  animation-delay: calc(var(--motion-stagger) * 2);
+}
+[data-motion~="list"] > :nth-child(4),
+[data-motion~="enter"] + [data-motion~="enter"] + [data-motion~="enter"] + [data-motion~="enter"] {
+  animation-delay: calc(var(--motion-stagger) * 3);
+}
+[data-motion~="list"] > :nth-child(5),
+[data-motion~="enter"] + [data-motion~="enter"] + [data-motion~="enter"] + [data-motion~="enter"] + [data-motion~="enter"] {
+  animation-delay: calc(var(--motion-stagger) * 4);
+}
+[data-motion~="list"] > :nth-child(n + 6),
+[data-motion~="enter"] + [data-motion~="enter"] + [data-motion~="enter"] + [data-motion~="enter"] + [data-motion~="enter"] + [data-motion~="enter"] {
+  animation-delay: calc(var(--motion-stagger) * 5);
+}
+
+/* Invisible while waiting, so a fast answer never flashes a placeholder. */
+[data-motion~="skeleton"] {
+  animation:
+    motion-wait var(--motion-wait) step-end backwards,
+    motion-pulse var(--motion-pulse) var(--motion-ease-in-out) var(--motion-wait) infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

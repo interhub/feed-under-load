@@ -27,7 +27,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       {cursor ? (
         <section className="entry wrap">
           <h1 className="entry-title">Более ранние посты</h1>
-          <Link href="/" prefetch={false} className="button button-quiet">
+          <Link href="/" prefetch={false} className="button button-quiet" data-motion="press">
             К свежим
           </Link>
         </section>
