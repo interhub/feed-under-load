@@ -215,6 +215,7 @@ async def test_emptied_redis_is_rebuilt_from_the_database(
     assert await feed_ids(client) == [by_star, by_category]
 
 
+@pytest.mark.usefixtures("patient_limits")
 async def test_parallel_publications_and_follows_lose_and_double_nothing(
     app: FastAPI, client: AsyncClient, world: World, session_factory: Factory
 ) -> None:

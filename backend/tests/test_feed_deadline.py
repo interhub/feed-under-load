@@ -12,7 +12,6 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from test_feed_outage import SlowRedis
 
-from feed.api.feed import FEED_ANSWER_DEADLINE_SECONDS
 from feed.cache import REQUEST_SOCKET_TIMEOUT_SECONDS
 from feed.db import (
     REQUEST_QUERY_TIMEOUT_SECONDS,
@@ -20,6 +19,7 @@ from feed.db import (
     create_engine,
     create_session_factory,
 )
+from feed.request_deadline import REQUEST_DEADLINE_SECONDS
 from feed.services.feed import PREPARED_READ_DEADLINE_SECONDS
 
 # The Next.js server gives up on the API after 1.5 s
@@ -42,9 +42,9 @@ async def _timed_query(factory: Factory, seconds: float) -> float:
 
 def test_feed_time_limits_add_up_below_the_caller_wait() -> None:
     assert PREPARED_READ_DEADLINE_SECONDS + REQUEST_QUERY_TIMEOUT_SECONDS <= (
-        FEED_ANSWER_DEADLINE_SECONDS
+        REQUEST_DEADLINE_SECONDS
     )
-    assert FEED_ANSWER_DEADLINE_SECONDS < WHOLE_REQUEST_LIMIT_SECONDS < CALLER_WAIT_SECONDS
+    assert REQUEST_DEADLINE_SECONDS < WHOLE_REQUEST_LIMIT_SECONDS < CALLER_WAIT_SECONDS
 
 
 async def test_request_query_is_cut_at_the_request_limit(session_factory: Factory) -> None:
