@@ -10,6 +10,9 @@ export const POST_MEDIA_SIZES = "(max-width: 42.5rem) calc(100vw - 2.5rem), 40re
 const POST_MEDIA_WIDTHS = [360, 640, 960] as const;
 const POST_MEDIA_DEFAULT_WIDTH = 640;
 const POST_MEDIA_FALLBACK_HEIGHT = 480;
+// Height to width ratios a post photo may keep: from 1:2 (wide) to 2:1 (tall)
+const POST_MEDIA_MIN_RATIO = 0.5;
+const POST_MEDIA_MAX_RATIO = 2;
 
 // Both side paddings of the page, 1.25rem each
 const PAGE_PADDING_PX = 40;
@@ -74,7 +77,8 @@ function readHttpUrl(value: string): URL | null {
 
 /**
  * Picsum photos get one address per width, keeping the aspect ratio of the stored
- * address. Any other http(s) address is shown as it is; anything else is not shown.
+ * address when it lies between 1:2 and 2:1 and using 4:3 otherwise. Any other
+ * http(s) address is shown as it is; anything else is not shown.
  */
 export function postMediaSources(mediaUrl: string): ImageSources | null {
   const url = readHttpUrl(mediaUrl.trim());
@@ -89,16 +93,21 @@ export function postMediaSources(mediaUrl: string): ImageSources | null {
       height: POST_MEDIA_FALLBACK_HEIGHT,
     };
   }
+  // An extreme stored ratio would stretch or flatten the frame, so it becomes 4:3
+  const storedRatio = picsum.height / picsum.width;
+  const ratio =
+    storedRatio >= POST_MEDIA_MIN_RATIO && storedRatio <= POST_MEDIA_MAX_RATIO
+      ? storedRatio
+      : POST_MEDIA_FALLBACK_HEIGHT / POST_MEDIA_DEFAULT_WIDTH;
+  const heightFor = (width: number) => Math.round(width * ratio);
   // The URL parser already left the path segments percent-encoded
   const prefix = picsum.prefix.join("/");
-  const address = (width: number) => {
-    const height = Math.round((width * picsum.height) / picsum.width);
-    return `https://${PICSUM_HOST}/${prefix ? `${prefix}/` : ""}${width}/${height}${picsum.search}`;
-  };
+  const address = (width: number) =>
+    `https://${PICSUM_HOST}/${prefix ? `${prefix}/` : ""}${width}/${heightFor(width)}${picsum.search}`;
   return {
     src: address(POST_MEDIA_DEFAULT_WIDTH),
     srcSet: POST_MEDIA_WIDTHS.map((width) => `${address(width)} ${width}w`).join(", "),
     width: POST_MEDIA_DEFAULT_WIDTH,
-    height: Math.round((POST_MEDIA_DEFAULT_WIDTH * picsum.height) / picsum.width),
+    height: heightFor(POST_MEDIA_DEFAULT_WIDTH),
   };
 }
