@@ -29,18 +29,36 @@ async def _execute(pipeline: Pipeline) -> list[object]:
 async def add_positions(
     redis: Redis, keys: Sequence[str], positions: Collection[FeedPosition]
 ) -> None:
-    """Add posts to every set and keep only the newest entries of each."""
+    """Add posts to every shared set and keep only the newest entries of each."""
     if not keys or not positions:
         return
+    async with redis.pipeline(transaction=False) as pipeline:
+        for key in keys:
+            _queue_add(pipeline, key, positions)
+        await _execute(pipeline)
+
+
+async def add_to_user_feeds(
+    redis: Redis, user_ids: Sequence[int], positions: Collection[FeedPosition]
+) -> None:
+    """Add posts to personal feeds; a feed lives as long as the activity of its user."""
+    if not user_ids or not positions:
+        return
+    async with redis.pipeline(transaction=False) as pipeline:
+        for user_id in user_ids:
+            key = redis_keys.user_feed(user_id)
+            _queue_add(pipeline, key, positions)
+            pipeline.expire(key, ACTIVE_USER_TTL_SECONDS)
+        await _execute(pipeline)
+
+
+def _queue_add(pipeline: Pipeline, key: str, positions: Collection[FeedPosition]) -> None:
     members = {
         f"{position.post_id:0{MEMBER_ID_DIGITS}d}": position.published_at_micros
         for position in positions
     }
-    async with redis.pipeline(transaction=False) as pipeline:
-        for key in keys:
-            pipeline.zadd(key, members)
-            pipeline.zremrangebyrank(key, 0, -FEED_MAX_ENTRIES - 1)
-        await _execute(pipeline)
+    pipeline.zadd(key, members)
+    pipeline.zremrangebyrank(key, 0, -FEED_MAX_ENTRIES - 1)
 
 
 async def remove_post(redis: Redis, keys: Sequence[str], post_id: int) -> None:
@@ -50,37 +68,35 @@ async def remove_post(redis: Redis, keys: Sequence[str], post_id: int) -> None:
         await _execute(pipeline)
 
 
-async def read_below(
+async def read_ranges_below(
     redis: Redis, keys: Sequence[str], before: FeedPosition | None, count: int
-) -> list[FeedPosition]:
-    """Return up to `count` newest distinct posts of all sets that are older than `before`."""
+) -> list[list[FeedPosition]]:
+    """Read from every set the entries at the score of `before` and up to `count` below it."""
     if not keys:
         return []
     async with redis.pipeline(transaction=False) as pipeline:
         for key in keys:
-            upper: str | int = "+inf"
-            if before is not None:
-                score = before.published_at_micros
-                pipeline.zrange(key, score, score, desc=True, byscore=True, withscores=True)
-                upper = f"({score}"
-            pipeline.zrange(
-                key,
-                upper,
-                "-inf",
-                desc=True,
-                byscore=True,
-                offset=0,
-                num=count,
-                withscores=True,
-            )
+            _queue_ranges_below(pipeline, key, before, count)
         replies = await _execute(pipeline)
+    return [_read_positions(reply) for reply in replies]
 
-    positions: set[FeedPosition] = set()
-    for reply in replies:
-        assert isinstance(reply, list)
-        positions.update(FeedPosition(int(score), int(member)) for member, score in reply)
-    older = (position for position in positions if before is None or position < before)
-    return sorted(older, reverse=True)[:count]
+
+def _queue_ranges_below(
+    pipeline: Pipeline, key: str, before: FeedPosition | None, count: int
+) -> None:
+    upper = "+inf"
+    if before is not None:
+        score = before.published_at_micros
+        pipeline.zrange(key, score, score, desc=True, byscore=True, withscores=True)
+        upper = f"({score}"
+    pipeline.zrange(
+        key, upper, "-inf", desc=True, byscore=True, offset=0, num=count, withscores=True
+    )
+
+
+def _read_positions(reply: object) -> list[FeedPosition]:
+    assert isinstance(reply, list)
+    return [FeedPosition(int(score), int(member)) for member, score in reply]
 
 
 async def is_feed_built(redis: Redis, user_id: int) -> bool:

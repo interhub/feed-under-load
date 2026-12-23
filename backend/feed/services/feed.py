@@ -11,6 +11,7 @@ from feed.models.posts import Post
 from feed.repositories import feed_cache, follows, posts, redis_keys
 from feed.schemas.feed_position import FeedPosition
 from feed.services.cursor import decode_cursor, encode_cursor
+from feed.services.page_merge import merge_pages
 
 # Larger than any page, so that one round is enough unless many entries are hidden
 SCAN_BATCH_ENTRIES = 100
@@ -75,7 +76,8 @@ async def _read_prepared(
     found: list[Post] = []
     position = before
     while len(found) < wanted:
-        batch = await feed_cache.read_below(redis, keys, position, SCAN_BATCH_ENTRIES)
+        pages = await feed_cache.read_ranges_below(redis, keys, position, SCAN_BATCH_ENTRIES)
+        batch = merge_pages(pages, position, SCAN_BATCH_ENTRIES)
         if not batch:
             break
         post_ids = [entry.post_id for entry in batch]
@@ -95,7 +97,7 @@ async def _rebuild_user_feed(
     positions = await posts.list_latest_of_small_followed_authors(
         session, user_id, big_author_threshold, feed_cache.FEED_MAX_ENTRIES
     )
-    await feed_cache.add_positions(redis, [redis_keys.user_feed(user_id)], positions)
+    await feed_cache.add_to_user_feeds(redis, [user_id], positions)
     await feed_cache.mark_feed_built(redis, user_id)
     await feed_cache.prolong_user_feed(redis, user_id)
 

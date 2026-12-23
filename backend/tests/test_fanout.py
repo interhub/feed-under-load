@@ -235,3 +235,59 @@ async def test_consumer_recreates_the_group_after_redis_is_emptied(app: FastAPI)
     await app.state.redis.xadd(redis_keys.EVENT_STREAM, {"junk": "1"})
 
     assert await consume_once(context, "test", block_ms=None) == 1
+
+
+async def _assert_feed_lives_as_long_as_activity(app: FastAPI, user_id: int) -> None:
+    ttl = await app.state.redis.ttl(redis_keys.user_feed(user_id))
+    assert feed_cache.ACTIVE_USER_TTL_SECONDS - 60 < ttl <= feed_cache.ACTIVE_USER_TTL_SECONDS
+
+
+async def test_post_copied_to_a_never_reading_follower_expires(
+    app: FastAPI, world: World, session_factory: Factory
+) -> None:
+    async with session_factory() as session, session.begin():
+        await session.execute(
+            insert(AuthorFollow),
+            [{"follower_id": world.reader_id, "author_id": world.author_id}],
+        )
+    await feed_cache.mark_user_active(app.state.redis, world.reader_id)
+
+    await fanout.spread_post(
+        fanout_context(app),
+        PostPublishedPayload(
+            post_id=1, author_id=world.author_id, category_ids=[], created_at=datetime.now(UTC)
+        ),
+    )
+
+    assert await personal_ids(app, world) == [1]
+    await _assert_feed_lives_as_long_as_activity(app, world.reader_id)
+
+
+async def test_post_copied_after_an_empty_first_read_expires(
+    app: FastAPI, client: AsyncClient, world: World
+) -> None:
+    await sign_in(client, world.reader_id)
+    assert await feed_ids(client) == []
+    await follow(client, "author", world.author_id)
+    await drain(app)
+
+    [post_id] = await _publish_as_author(client, world)
+    await drain(app)
+
+    assert await personal_ids(app, world) == [post_id]
+    await _assert_feed_lives_as_long_as_activity(app, world.reader_id)
+
+
+async def test_backfill_into_an_empty_feed_expires(
+    app: FastAPI, client: AsyncClient, world: World
+) -> None:
+    post_ids = await _publish_as_author(client, world, 2)
+    await drain(app)
+    await sign_in(client, world.reader_id)
+    assert await feed_ids(client) == []
+
+    await follow(client, "author", world.author_id)
+    await drain(app)
+
+    assert await personal_ids(app, world) == post_ids[::-1]
+    await _assert_feed_lives_as_long_as_activity(app, world.reader_id)

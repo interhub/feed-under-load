@@ -34,9 +34,7 @@ async def spread_post(context: FanoutContext, payload: PostPublishedPayload) -> 
             session, payload.author_id, last_follower_id, FOLLOWER_BATCH_SIZE
         ):
             active_ids = await feed_cache.filter_active_users(context.redis, follower_ids)
-            await feed_cache.add_positions(
-                context.redis, [redis_keys.user_feed(item) for item in active_ids], [position]
-            )
+            await feed_cache.add_to_user_feeds(context.redis, active_ids, [position])
             last_follower_id = follower_ids[-1]
 
 
@@ -58,9 +56,7 @@ async def backfill_follow(context: FanoutContext, payload: FollowPayload) -> Non
         positions = await posts.list_latest_of_author(
             session, payload.target_id, BACKFILL_POSTS_COUNT
         )
-    await feed_cache.add_positions(
-        context.redis, [redis_keys.user_feed(payload.follower_id)], positions
-    )
+    await feed_cache.add_to_user_feeds(context.redis, [payload.follower_id], positions)
 
 
 def _source_keys(payload: PostPublishedPayload | PostDeletedPayload) -> list[str]:
