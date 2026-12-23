@@ -1,4 +1,4 @@
-"""Demo data, written once into an empty database."""
+"""Demo data: content is written into an empty database, follows are ensured on each start."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -10,6 +10,8 @@ from feed.models.posts import Category, Post
 from feed.models.users import User
 from feed.repositories import outbox, users
 from feed.schemas.events import PostPublishedPayload
+from feed.schemas.follows import TargetType
+from feed.services.follows import follow
 
 SEED_LOCK_ID = 710_001
 BIG_AUTHOR_FOLLOWERS_COUNT = 15_000
@@ -30,6 +32,12 @@ AUTHORS = (
     ("morning_run", "Утренняя пробежка", "Спорт без рекордов."),
 )
 BIG_AUTHOR_HANDLE = AUTHORS[0][0]
+# demo user handle, followed author handles, followed category slug
+DEMO_FOLLOWS = (
+    ("anna", (BIG_AUTHOR_HANDLE, "slow_kitchen", "paper_trails"), "travel"),
+    ("boris", (BIG_AUTHOR_HANDLE, "duck_walks", "morning_run"), "nature"),
+    ("vera", (BIG_AUTHOR_HANDLE, "green_window", "paper_trails", "duck_walks"), "hobby"),
+)
 # slug, title
 CATEGORIES = (
     ("nature", "Природа"),
@@ -51,6 +59,11 @@ POSTS_COUNT = 40
 
 
 async def seed_demo_data(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    await _add_content(session_factory)
+    await _add_follows(session_factory)
+
+
+async def _add_content(session_factory: async_sessionmaker[AsyncSession]) -> None:
     async with session_factory() as session, session.begin():
         # Parallel starts wait here, then see the data of the first one
         await session.execute(select(func.pg_advisory_xact_lock(SEED_LOCK_ID)))
@@ -64,6 +77,20 @@ async def seed_demo_data(session_factory: async_sessionmaker[AsyncSession]) -> N
         session.add_all(categories)
         await session.flush()
         await _add_posts(session, authors, categories)
+
+
+async def _add_follows(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    """A repeated or parallel follow changes nothing, so an interrupted run is just repeated."""
+    async with session_factory() as session:
+        user_rows = await session.execute(select(User.handle, User.id))
+        user_ids = {handle: user_id for handle, user_id in user_rows}
+        category_rows = await session.execute(select(Category.slug, Category.id))
+        category_ids = {slug: category_id for slug, category_id in category_rows}
+        for follower, authors, category in DEMO_FOLLOWS:
+            follower_id = user_ids[follower]
+            for author in authors:
+                await follow(session, follower_id, TargetType.AUTHOR, user_ids[author])
+            await follow(session, follower_id, TargetType.CATEGORY, category_ids[category])
 
 
 def _build_user(handle: str, name: str, bio: str) -> User:

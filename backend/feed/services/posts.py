@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from feed.models.outbox import EventType
 from feed.models.posts import Post
 from feed.models.users import User
-from feed.repositories import categories, outbox, posts
+from feed.repositories import categories, outbox, posts, users
 from feed.schemas.events import PostDeletedPayload, PostPublishedPayload
 from feed.services.cursor import decode_cursor
 from feed.services.errors import ForbiddenError, InvalidRequestError, NotFoundError
@@ -17,9 +17,17 @@ async def get_post(session: AsyncSession, post_id: int) -> Post:
     return post
 
 
-async def read_latest_posts(session: AsyncSession, cursor: str | None, limit: int) -> PostPage:
+async def read_latest_posts(
+    session: AsyncSession, cursor: str | None, limit: int, author_handle: str | None = None
+) -> PostPage:
     before = None if cursor is None else decode_cursor(cursor)
-    found = await posts.list_latest(session, limit + 1, before=before)
+    author_id = None
+    if author_handle is not None:
+        author = await users.get_by_handle(session, author_handle.lower())
+        if author is None:
+            raise NotFoundError("User not found")
+        author_id = author.id
+    found = await posts.list_latest(session, limit + 1, before=before, author_id=author_id)
     return cut_page(found, limit)
 
 

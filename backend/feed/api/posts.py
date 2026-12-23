@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Response
+from fastapi import APIRouter, Path, Query, Response
 
 from feed.api.dependencies import CurrentUser, SessionDependency
 from feed.api.pagination import DEFAULT_PAGE_SIZE, PageCursor, PageLimit
+from feed.api.users import HANDLE_PATTERN
 from feed.schemas.common import MAX_DATABASE_ID
 from feed.schemas.feed import FeedResponse
 from feed.schemas.posts import PostCreateRequest, PostResponse
@@ -22,8 +23,9 @@ async def read_latest(
     session: SessionDependency,
     cursor: PageCursor = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
+    author: Annotated[str | None, Query(pattern=HANDLE_PATTERN)] = None,
 ) -> FeedResponse:
-    page = await read_latest_posts(session, cursor, limit)
+    page = await read_latest_posts(session, cursor, limit, author)
     response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
     return FeedResponse(
         items=[PostResponse.model_validate(post) for post in page.posts],

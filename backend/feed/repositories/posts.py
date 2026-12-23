@@ -46,10 +46,17 @@ def _newest_visible(limit: int, before: FeedPosition | None) -> Select[Post]:
 
 
 async def list_latest(
-    session: AsyncSession, limit: int, *, before: FeedPosition | None = None
+    session: AsyncSession,
+    limit: int,
+    *,
+    before: FeedPosition | None = None,
+    author_id: int | None = None,
 ) -> list[Post]:
-    """Newest live posts of all authors."""
-    return list(await session.scalars(_newest_visible(limit, before)))
+    """Newest live posts of all authors or of one author."""
+    statement = _newest_visible(limit, before)
+    if author_id is not None:
+        statement = statement.where(Post.author_id == author_id)
+    return list(await session.scalars(statement))
 
 
 async def list_feed(

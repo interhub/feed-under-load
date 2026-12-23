@@ -157,3 +157,48 @@ async def test_bad_page_parameters_are_refused(
     client: AsyncClient, params: dict[str, str | int]
 ) -> None:
     assert (await client.get("/api/posts", params=params)).status_code == 422
+
+
+async def test_author_filter_pages_only_that_authors_posts(
+    client: AsyncClient, world: World, session_factory: Factory
+) -> None:
+    expected = await _insert_posts(session_factory, world, 7)
+    await sign_in(client, world.reader_id)
+    await publish(client, world.category_ids)
+
+    pages = [await _read_latest(client, author="author", limit=3)]
+    while (cursor := pages[-1]["next_cursor"]) is not None:
+        pages.append(await _read_latest(client, author="author", limit=3, cursor=cursor))
+
+    assert [len(page["items"]) for page in pages] == [3, 3, 1]
+    assert [post_id for page in pages for post_id in _ids(page)] == expected
+    unfiltered = await _read_latest(client, limit=4)
+    assert pages[0]["items"] == unfiltered["items"][1:]
+    assert pages[0]["next_cursor"] == unfiltered["next_cursor"]
+
+
+async def test_author_filter_hides_deleted_posts_and_ignores_handle_case(
+    client: AsyncClient, world: World
+) -> None:
+    await sign_in(client, world.author_id)
+    kept = await publish(client, world.category_ids)
+    removed = await publish(client, world.category_ids)
+    assert (await client.delete(f"/api/posts/{removed}")).status_code == 204
+
+    response = await client.get("/api/posts", params={"author": "Author"})
+
+    assert _ids(response.json()) == [kept]
+    assert response.headers["cache-control"] == "public, s-maxage=30"
+
+
+async def test_author_without_posts_gives_an_empty_page(client: AsyncClient, world: World) -> None:
+    assert await _read_latest(client, author="reader") == {"items": [], "next_cursor": None}
+
+
+async def test_unknown_author_is_not_found(client: AsyncClient, world: World) -> None:
+    assert (await client.get("/api/posts", params={"author": "nobody"})).status_code == 404
+
+
+@pytest.mark.parametrize("handle", ["", "no-dash", "a b", "a" * 33, "author\n"])
+async def test_bad_author_handle_is_refused(client: AsyncClient, handle: str) -> None:
+    assert (await client.get("/api/posts", params={"author": handle})).status_code == 422
