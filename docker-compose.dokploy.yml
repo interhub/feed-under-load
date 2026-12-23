@@ -1,0 +1,16 @@
+# Server override: the entry point listens on the Docker bridge address only, the reverse proxy of the host reaches it there
+services:
+  nginx:
+    ports: !override
+      - "172.17.0.1:${DOKPLOY_PORT:-18473}:80"
+    restart: unless-stopped
+  postgres:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  backend:
+    restart: unless-stopped
+  comments:
+    restart: unless-stopped
+  frontend:
+    restart: unless-stopped
