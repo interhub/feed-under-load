@@ -34,7 +34,9 @@ def create_app(settings: CommentsServiceSettings | None = None) -> FastAPI:
 
     @application.get("/comments")
     async def list_comments(post_id: Annotated[int, Query(ge=1)]) -> CommentsResponse:
-        await asyncio.sleep(delay.ms / MS_PER_SECOND)
+        is_slow_post = post_id in settings.slow_post_ids
+        delay_ms = settings.slow_delay_ms if is_slow_post else delay.ms
+        await asyncio.sleep(delay_ms / MS_PER_SECOND)
         if random.random() < settings.fail_rate:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "comments are unavailable")
         return CommentsResponse(items=build_comments(post_id))

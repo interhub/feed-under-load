@@ -17,10 +17,10 @@ async def client_for(settings: CommentsServiceSettings) -> AsyncIterator[AsyncCl
         yield client
 
 
-async def timed_get_seconds(client: AsyncClient) -> float:
+async def timed_get_seconds(client: AsyncClient, post_id: int = 7) -> float:
     loop = asyncio.get_running_loop()
     started_at = loop.time()
-    response = await client.get("/comments", params={"post_id": 7})
+    response = await client.get("/comments", params={"post_id": post_id})
     assert response.status_code == 200
     return loop.time() - started_at
 
@@ -94,4 +94,63 @@ def test_settings_come_from_environment() -> None:
 )
 def test_invalid_environment_is_an_error(environment: dict[str, str]) -> None:
     with pytest.raises(ValidationError):
+        load_settings(environment)
+
+
+async def test_slow_post_waits_while_another_post_answers_fast() -> None:
+    settings = CommentsServiceSettings(slow_post_ids=frozenset({13}), slow_delay_ms=300)
+    async with client_for(settings) as client:
+        slow_seconds, fast_seconds = await asyncio.gather(
+            timed_get_seconds(client, post_id=13), timed_get_seconds(client, post_id=40)
+        )
+
+    assert slow_seconds >= 0.29
+    assert fast_seconds < 0.1
+
+
+async def test_runtime_delay_applies_only_to_other_posts() -> None:
+    settings = CommentsServiceSettings(slow_post_ids=frozenset({13}), slow_delay_ms=100)
+    async with client_for(settings) as client:
+        await client.post("/admin/delay", json={"ms": 400})
+        slow_seconds = await timed_get_seconds(client, post_id=13)
+        normal_seconds = await timed_get_seconds(client, post_id=40)
+
+    assert 0.09 <= slow_seconds < 0.3
+    assert normal_seconds >= 0.39
+
+
+@pytest.mark.parametrize(
+    ("raw_ids", "post_ids"),
+    [("", set()), ("   ", set()), ("13", {13}), ("13, 14", {13, 14}), (" 13 ,14 ", {13, 14})],
+)
+def test_slow_post_ids_are_read_from_a_comma_separated_list(
+    raw_ids: str, post_ids: set[int]
+) -> None:
+    settings = load_settings({"COMMENTS_SLOW_POST_IDS": raw_ids})
+
+    assert settings.slow_post_ids == post_ids
+
+
+def test_slow_posts_are_off_by_default() -> None:
+    settings = load_settings({})
+
+    assert settings.slow_post_ids == frozenset()
+    assert settings.slow_delay_ms == 3000
+    assert load_settings({"COMMENTS_SLOW_DELAY_MS": "1500"}).slow_delay_ms == 1500
+
+
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {"COMMENTS_SLOW_POST_IDS": "a,13"},
+        {"COMMENTS_SLOW_POST_IDS": "13,"},
+        {"COMMENTS_SLOW_POST_IDS": "0"},
+        {"COMMENTS_SLOW_POST_IDS": "-13"},
+        {"COMMENTS_SLOW_DELAY_MS": ""},
+        {"COMMENTS_SLOW_DELAY_MS": "-1"},
+        {"COMMENTS_SLOW_DELAY_MS": "60001"},
+    ],
+)
+def test_invalid_slow_settings_are_an_error(environment: dict[str, str]) -> None:
+    with pytest.raises(ValidationError, match="slow_"):
         load_settings(environment)
