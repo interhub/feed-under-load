@@ -41,7 +41,7 @@ async def test_unfollowing_a_prolific_author_brings_older_posts_back(
     await follow(client, "author", world.author_id)
     await follow(client, "author", prolific_id)
     await drain(app)
-    assert (await feed_ids(client, limit=50))[-1] == newer[0]
+    assert await feed_ids(client, limit=50) == newer[::-1] + older[::-1]
     assert await personal_ids(app, world) == newer[::-1]
 
     assert (await client.delete(f"/api/follows/author/{prolific_id}")).status_code == 204
@@ -57,8 +57,8 @@ async def test_unfollow_drops_the_prepared_feed(
     target_id = world.author_id if target_type == "author" else world.category_ids[0]
     await sign_in(client, world.reader_id)
     await follow(client, target_type, target_id)
-    await feed_ids(client)
     await drain(app)
+    await feed_ids(client)
     assert await app.state.redis.exists(redis_keys.built_feed(world.reader_id)) == 1
 
     assert (await client.delete(f"/api/follows/{target_type}/{target_id}")).status_code == 204
@@ -79,7 +79,7 @@ async def test_category_set_emptied_by_deletions_is_reloaded_from_the_database(
     )
     await sign_in(client, world.reader_id)
     await follow(client, "category", category_id)
-    assert await feed_ids(client, limit=50) == newest[::-1]
+    assert await feed_ids(client, limit=50) == newest[::-1] + oldest[::-1]
     assert await cached_ids(app, source_key) == newest[::-1]
 
     async with session_factory() as session, session.begin():

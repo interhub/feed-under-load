@@ -243,7 +243,8 @@ async def test_parallel_publications_and_follows_lose_and_double_nothing(
         author = await session.get_one(User, world.author_id)
         assert author.followers_count == 50
     for reader, user in zip(readers, followers, strict=True):
-        cached = await app.state.redis.zcard(f"feed:{user.id}")
+        # A follow drops the prepared feed, so it is counted after the read rebuilt it
         ids = await feed_ids(reader, limit=50)
+        cached = await app.state.redis.zcard(f"feed:{user.id}")
         assert (cached, sorted(ids)) == (50, expected)
         await reader.aclose()

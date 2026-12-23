@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Collection, Sequence
+from dataclasses import dataclass
 
 from redis.asyncio import Redis
 from redis.asyncio.client import Pipeline
@@ -166,17 +167,58 @@ async def finish_feed_rebuild(
     return bool(written)
 
 
-async def read_ranges_below(
-    redis: Redis, keys: Sequence[str], before: FeedPosition | None, count: int
-) -> list[list[FeedPosition]]:
-    """Read from every set the entries at the score of `before` and up to `count` below it."""
-    if not keys:
+@dataclass(frozen=True)
+class CachedSet:
+    """A sorted set and the mark that tells it was filled from PostgreSQL."""
+
+    key: str
+    filled_mark_key: str
+
+
+@dataclass(frozen=True)
+class SetWindow:
+    """Entries of one set at and below a position, and what tells whether the set is whole."""
+
+    positions: list[FeedPosition]
+    size: int
+    oldest: FeedPosition | None
+    filled: bool
+
+
+async def read_windows(
+    redis: Redis, cached_sets: Sequence[CachedSet], before: FeedPosition | None, count: int
+) -> list[SetWindow]:
+    """Read from every set the entries at the score of `before` and up to `count` below it.
+
+    Sizes, oldest entries and fill marks come from the same transaction as the entries, so a
+    trim by the fan-out cannot fall between them.
+    """
+    if not cached_sets:
         return []
-    async with redis.pipeline(transaction=False) as pipeline:
-        for key in keys:
-            _queue_ranges_below(pipeline, key, before, count)
+    async with redis.pipeline(transaction=True) as pipeline:
+        for cached_set in cached_sets:
+            _queue_ranges_below(pipeline, cached_set.key, before, count)
+            pipeline.zcard(cached_set.key)
+            pipeline.zrange(cached_set.key, 0, 0, withscores=True)
+            pipeline.exists(cached_set.filled_mark_key)
         replies = await _execute(pipeline)
-    return [_read_positions(reply) for reply in replies]
+    range_count = 1 if before is None else 2
+    replies_per_set = range_count + 3
+    return [
+        _read_window(replies[start : start + replies_per_set], range_count)
+        for start in range(0, len(replies), replies_per_set)
+    ]
+
+
+def _read_window(replies: list[object], range_count: int) -> SetWindow:
+    ranges, (size, oldest, filled) = replies[:range_count], replies[range_count:]
+    oldest_positions = _read_positions(oldest)
+    return SetWindow(
+        positions=[position for reply in ranges for position in _read_positions(reply)],
+        size=_as_int(size),
+        oldest=oldest_positions[0] if oldest_positions else None,
+        filled=bool(_as_int(filled)),
+    )
 
 
 def _queue_ranges_below(

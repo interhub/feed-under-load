@@ -1,9 +1,22 @@
+from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Select, exists, func, or_, select, tuple_, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    SQLColumnExpression,
+    exists,
+    func,
+    or_,
+    select,
+    true,
+    tuple_,
+    union,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import aliased, joinedload, selectinload
 
 from feed.models.follows import AuthorFollow, CategoryFollow
 from feed.models.posts import Post, post_categories
@@ -108,26 +121,123 @@ async def list_latest(
     return list(await session.scalars(statement))
 
 
+@dataclass(frozen=True)
+class FeedSources:
+    """Pull sources a feed read shows besides the followed authors outside pull mode."""
+
+    pull_author_ids: list[int]
+    category_ids: list[int]
+
+
+def _source_authors(user_id: int, sources: FeedSources) -> Select[int]:
+    return (
+        select(AuthorFollow.author_id)
+        .join(User, User.id == AuthorFollow.author_id)
+        .where(
+            AuthorFollow.follower_id == user_id,
+            or_(User.pull_mode.is_(False), AuthorFollow.author_id.in_(sources.pull_author_ids)),
+        )
+    )
+
+
+def _source_categories(user_id: int, sources: FeedSources) -> Select[int]:
+    return select(CategoryFollow.category_id).where(
+        CategoryFollow.follower_id == user_id,
+        CategoryFollow.category_id.in_(sources.category_ids),
+    )
+
+
+def _older_than(
+    created_at: SQLColumnExpression[datetime],
+    post_id: SQLColumnExpression[int],
+    before: FeedPosition | None,
+) -> list[ColumnElement[bool]]:
+    if before is None:
+        return []
+    # The plain time bound starts the index scan at the cursor; the row bound breaks ties
+    return [
+        created_at <= before.published_at,
+        tuple_(created_at, post_id) < tuple_(before.published_at, before.post_id),
+    ]
+
+
+def _newest_feed_post_ids(
+    user_id: int, sources: FeedSources, limit: int, before: FeedPosition | None
+) -> Select[int]:
+    """Ids of the newest live posts of the sources, each once, from the index of every source."""
+    authors = _source_authors(user_id, sources).subquery("source_authors")
+    author_post = aliased(Post)
+    of_author = (
+        select(author_post.id.label("post_id"), author_post.created_at.label("created_at"))
+        .where(
+            author_post.author_id == authors.c.author_id,
+            author_post.deleted_at.is_(None),
+            *_older_than(author_post.created_at, author_post.id, before),
+        )
+        .order_by(author_post.created_at.desc(), author_post.id.desc())
+        .limit(limit)
+        .lateral("author_posts")
+    )
+    categories = _source_categories(user_id, sources).subquery("source_categories")
+    category_post = aliased(Post)
+    of_category = (
+        select(post_categories.c.post_id, post_categories.c.post_created_at.label("created_at"))
+        .join(category_post, category_post.id == post_categories.c.post_id)
+        .where(
+            post_categories.c.category_id == categories.c.category_id,
+            category_post.deleted_at.is_(None),
+            *_older_than(post_categories.c.post_created_at, post_categories.c.post_id, before),
+        )
+        .order_by(post_categories.c.post_created_at.desc(), post_categories.c.post_id.desc())
+        .limit(limit)
+        .lateral("category_posts")
+    )
+    candidates = union(
+        select(of_author.c.post_id, of_author.c.created_at).select_from(
+            authors.join(of_author, true())
+        ),
+        select(of_category.c.post_id, of_category.c.created_at).select_from(
+            categories.join(of_category, true())
+        ),
+    ).subquery("candidates")
+    return (
+        select(candidates.c.post_id)
+        .order_by(candidates.c.created_at.desc(), candidates.c.post_id.desc())
+        .limit(limit)
+    )
+
+
 async def list_feed(
     session: AsyncSession,
     user_id: int,
+    sources: FeedSources,
     limit: int,
     *,
     before: FeedPosition | None = None,
-    post_ids: list[int] | None = None,
 ) -> list[Post]:
-    """Newest live posts of what the user follows, each once."""
-    followed_author = Post.author_id.in_(
-        select(AuthorFollow.author_id).where(AuthorFollow.follower_id == user_id)
+    post_ids = list(await session.scalars(_newest_feed_post_ids(user_id, sources, limit, before)))
+    if not post_ids:
+        return []
+    # Read by primary key in a second statement: joined to the id query, the planner may
+    # hash the whole posts table instead of looking up a page of rows
+    statement = _newest_visible(len(post_ids), None).where(Post.id.in_(post_ids))
+    return list(await session.scalars(statement))
+
+
+async def list_feed_posts(
+    session: AsyncSession, user_id: int, sources: FeedSources, post_ids: list[int]
+) -> list[Post]:
+    """Live posts among `post_ids` that belong to the sources, newest first."""
+    in_source_category = exists(
+        select(post_categories.c.post_id).where(
+            post_categories.c.post_id == Post.id,
+            post_categories.c.category_id.in_(_source_categories(user_id, sources)),
+        )
     )
-    followed_category = exists(
-        select(post_categories.c.post_id)
-        .join(CategoryFollow, CategoryFollow.category_id == post_categories.c.category_id)
-        .where(post_categories.c.post_id == Post.id, CategoryFollow.follower_id == user_id)
+    statement = _newest_visible(len(post_ids), None).where(
+        Post.id.in_(post_ids),
+        or_(Post.author_id.in_(_source_authors(user_id, sources)), in_source_category),
     )
-    statement = _newest_visible(limit, before).where(or_(followed_author, followed_category))
-    if post_ids is not None:
-        statement = statement.where(Post.id.in_(post_ids))
     return list(await session.scalars(statement))
 
 

@@ -23,8 +23,9 @@ from sqlalchemy.exc import OperationalError
 from feed.models.follows import AuthorFollow
 from feed.models.users import User
 from feed.repositories import event_stream, feed_cache, follows, redis_keys
-from feed.schemas.events import PostPublishedPayload
+from feed.schemas.events import FollowPayload, PostPublishedPayload
 from feed.schemas.feed_position import FeedPosition
+from feed.schemas.follows import TargetType
 from feed.services import fanout
 from feed.services.consumer import consume_once
 
@@ -127,7 +128,7 @@ async def test_a_set_keeps_the_newest_thousand_posts(app: FastAPI) -> None:
     assert await cached_ids(app, "feed:1") == list(range(1002, 2, -1))
 
 
-async def test_following_a_small_author_backfills_twenty_posts(
+async def test_following_a_small_author_drops_the_prepared_feed(
     app: FastAPI, client: AsyncClient, world: World
 ) -> None:
     post_ids = await _publish_as_author(client, world, 25)
@@ -138,11 +139,31 @@ async def test_following_a_small_author_backfills_twenty_posts(
     await follow(client, "author", world.author_id)
     await drain(app)
 
-    assert await personal_ids(app, world) == post_ids[::-1][:20]
-    assert await feed_ids(client, limit=7) == post_ids[::-1][:20]
+    assert not await feed_cache.is_feed_built(app.state.redis, world.reader_id)
+    assert await personal_ids(app, world) == []
+    assert await feed_ids(client, limit=7) == post_ids[::-1]
+    assert await personal_ids(app, world) == post_ids[::-1]
 
 
-async def test_following_a_big_author_backfills_nothing(
+async def test_follow_event_delivered_twice_leaves_one_rebuilt_feed(
+    app: FastAPI, client: AsyncClient, world: World
+) -> None:
+    post_ids = await _publish_as_author(client, world, 3)
+    await drain(app)
+    await sign_in(client, world.reader_id)
+    await follow(client, "author", world.author_id)
+    payload = FollowPayload(
+        follower_id=world.reader_id, target_type=TargetType.AUTHOR, target_id=world.author_id
+    )
+
+    await fanout.backfill_follow(fanout_context(app), payload)
+    await fanout.backfill_follow(fanout_context(app), payload)
+
+    assert await feed_ids(client) == post_ids[::-1]
+    assert await personal_ids(app, world) == post_ids[::-1]
+
+
+async def test_following_a_big_author_keeps_the_prepared_feed(
     app: FastAPI, client: AsyncClient, world: World, session_factory: Factory
 ) -> None:
     post_ids = await _publish_as_author(client, world, 2)
@@ -153,6 +174,7 @@ async def test_following_a_big_author_backfills_nothing(
     await follow(client, "author", world.author_id)
     await drain(app)
 
+    assert await feed_cache.is_feed_built(app.state.redis, world.reader_id)
     assert await personal_ids(app, world) == []
     assert await feed_ids(client) == post_ids[::-1]
 
@@ -278,7 +300,7 @@ async def test_post_copied_after_an_empty_first_read_expires(
     await _assert_feed_lives_as_long_as_activity(app, world.reader_id)
 
 
-async def test_backfill_into_an_empty_feed_expires(
+async def test_feed_rebuilt_after_a_follow_expires(
     app: FastAPI, client: AsyncClient, world: World
 ) -> None:
     post_ids = await _publish_as_author(client, world, 2)
@@ -288,6 +310,7 @@ async def test_backfill_into_an_empty_feed_expires(
 
     await follow(client, "author", world.author_id)
     await drain(app)
+    assert await feed_ids(client) == post_ids[::-1]
 
     assert await personal_ids(app, world) == post_ids[::-1]
     await _assert_feed_lives_as_long_as_activity(app, world.reader_id)
