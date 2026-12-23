@@ -1,7 +1,7 @@
 """Sorted sets of post ids, scored by publication time."""
 
 import asyncio
-from collections.abc import Collection, Sequence
+from collections.abc import Awaitable, Collection, Sequence
 
 from redis.asyncio import Redis
 from redis.asyncio.client import Pipeline
@@ -18,14 +18,38 @@ LOADED_SOURCE_TTL_SECONDS = 60 * 60
 COMMANDS_DEADLINE_SECONDS = 0.5
 # Equal scores are ordered by member text, so ids are padded to sort as numbers
 MEMBER_ID_DIGITS = 20
+# Generation a feed has before its first unfollow
+FIRST_FEED_GENERATION = "0"
+# Writes a rebuilt feed and its "built" mark only if no unfollow dropped the feed since the
+# rebuild began. Entries are added to the set, so posts the fan-out put there meanwhile stay.
+# The activity mark is prolonged last: it must not expire before the "built" mark.
+# KEYS: feed, "built" mark, generation, activity mark. ARGV: generation read at the start,
+# TTL, size limit, generation of a new feed, then score and member of every entry.
+REBUILD_FEED_SCRIPT = """
+if (redis.call('GET', KEYS[3]) or ARGV[4]) ~= ARGV[1] then
+    return 0
+end
+for index = 5, #ARGV, 2 do
+    redis.call('ZADD', KEYS[1], ARGV[index], ARGV[index + 1])
+end
+redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -tonumber(ARGV[3]) - 1)
+redis.call('EXPIRE', KEYS[1], ARGV[2])
+redis.call('SET', KEYS[2], 1, 'EX', ARGV[2])
+redis.call('EXPIRE', KEYS[4], ARGV[2])
+return 1
+"""
+
+
+async def _within_deadline[Reply](pending: Awaitable[Reply]) -> Reply:
+    try:
+        async with asyncio.timeout(COMMANDS_DEADLINE_SECONDS):
+            return await pending
+    except TimeoutError as error:
+        raise RedisTimeoutError("Redis commands exceeded the deadline") from error
 
 
 async def _execute(pipeline: Pipeline) -> list[object]:
-    try:
-        async with asyncio.timeout(COMMANDS_DEADLINE_SECONDS):
-            results: list[object] = await pipeline.execute()
-    except TimeoutError as error:
-        raise RedisTimeoutError("Redis commands exceeded the deadline") from error
+    results: list[object] = await _within_deadline(pipeline.execute())
     return results
 
 
@@ -56,10 +80,7 @@ async def add_to_user_feeds(
 
 
 def _queue_add(pipeline: Pipeline, key: str, positions: Collection[FeedPosition]) -> None:
-    members = {
-        f"{position.post_id:0{MEMBER_ID_DIGITS}d}": position.published_at_micros
-        for position in positions
-    }
+    members = {_member(position.post_id): position.published_at_micros for position in positions}
     pipeline.zadd(key, members)
     pipeline.zremrangebyrank(key, 0, -FEED_MAX_ENTRIES - 1)
 
@@ -70,7 +91,7 @@ async def remove_post(redis: Redis, keys: Sequence[str], post_id: int) -> None:
         return
     async with redis.pipeline(transaction=False) as pipeline:
         for key in keys:
-            pipeline.zrem(key, f"{post_id:0{MEMBER_ID_DIGITS}d}")
+            pipeline.zrem(key, _member(post_id))
             pipeline.zcard(key)
         replies = await _execute(pipeline)
     sizes = replies[1::2]
@@ -82,14 +103,67 @@ async def remove_post(redis: Redis, keys: Sequence[str], post_id: int) -> None:
         await redis.delete(*(redis_keys.loaded_source(key) for key in short_keys))
 
 
+def _member(post_id: int) -> str:
+    return f"{post_id:0{MEMBER_ID_DIGITS}d}"
+
+
 def _as_int(reply: object) -> int:
     assert isinstance(reply, int)
     return reply
 
 
 async def forget_user_feed(redis: Redis, user_id: int) -> None:
-    """Drop the personal feed so that the next read builds it again from PostgreSQL."""
-    await redis.delete(redis_keys.user_feed(user_id), redis_keys.built_feed(user_id))
+    """Drop the personal feed so that the next read builds it again from PostgreSQL.
+
+    The new generation stops a rebuild that began before from writing its stale result.
+    """
+    generation_key = redis_keys.feed_generation(user_id)
+    async with redis.pipeline(transaction=True) as pipeline:
+        pipeline.incr(generation_key)
+        pipeline.expire(generation_key, ACTIVE_USER_TTL_SECONDS)
+        pipeline.delete(redis_keys.user_feed(user_id), redis_keys.built_feed(user_id))
+        await _execute(pipeline)
+
+
+async def begin_feed_rebuild(redis: Redis, user_id: int) -> str:
+    """Mark the user active and return the feed generation the rebuild is based on.
+
+    Marked active before the database query: a post published meanwhile is added by the worker.
+    """
+    async with redis.pipeline(transaction=False) as pipeline:
+        pipeline.set(redis_keys.active_user(user_id), 1, ex=ACTIVE_USER_TTL_SECONDS)
+        pipeline.get(redis_keys.feed_generation(user_id))
+        replies = await _execute(pipeline)
+    generation = replies[1]
+    if generation is None:
+        return FIRST_FEED_GENERATION
+    assert isinstance(generation, str)
+    return generation
+
+
+async def finish_feed_rebuild(
+    redis: Redis, user_id: int, generation: str, positions: Collection[FeedPosition]
+) -> bool:
+    """Write the rebuilt feed with its "built" mark; False when an unfollow came in between."""
+    entries: list[str | int] = []
+    for position in positions:
+        entries += [position.published_at_micros, _member(position.post_id)]
+    keys = [
+        redis_keys.user_feed(user_id),
+        redis_keys.built_feed(user_id),
+        redis_keys.feed_generation(user_id),
+        redis_keys.active_user(user_id),
+    ]
+    arguments = [
+        generation,
+        ACTIVE_USER_TTL_SECONDS,
+        FEED_MAX_ENTRIES,
+        FIRST_FEED_GENERATION,
+        *entries,
+    ]
+    script = redis.register_script(REBUILD_FEED_SCRIPT)
+    written = await _within_deadline(script(keys=keys, args=arguments))
+    return bool(written)
 
 
 async def read_ranges_below(
@@ -129,10 +203,6 @@ async def is_feed_built(redis: Redis, user_id: int) -> bool:
 
 async def mark_user_active(redis: Redis, user_id: int) -> None:
     await redis.set(redis_keys.active_user(user_id), 1, ex=ACTIVE_USER_TTL_SECONDS)
-
-
-async def mark_feed_built(redis: Redis, user_id: int) -> None:
-    await redis.set(redis_keys.built_feed(user_id), 1, ex=ACTIVE_USER_TTL_SECONDS)
 
 
 async def prolong_user_feed(redis: Redis, user_id: int) -> None:

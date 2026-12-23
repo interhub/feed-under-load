@@ -18,7 +18,8 @@ from feed.services.post_page import PostPage, cut_page
 
 # Larger than any page, so that one round is enough unless many entries are hidden
 SCAN_BATCH_ENTRIES = 100
-# Shorter than the database limit of one query, so the fallback read still fits the request
+# The Redis part of a read. The PostgreSQL fallback after it is cut at 0.7 s by the request
+# query limit, so both fit the 1.3 s deadline of the whole feed request
 PREPARED_READ_DEADLINE_SECONDS = 0.6
 # Намеренно: a read merges at most this many shared sets, newest follows first. Every set is
 # one more Redis range per page, so a reader of thousands of big sources would make each page
@@ -50,8 +51,9 @@ async def _read_prepared(
 ) -> list[Post]:
     if await feed_cache.is_feed_built(redis, user_id):
         await feed_cache.prolong_user_feed(redis, user_id)
-    else:
-        await _rebuild_user_feed(session, redis, user_id)
+    elif not await _rebuild_user_feed(session, redis, user_id):
+        # An unfollow dropped the feed during the rebuild; the next read builds it again
+        return await posts.list_feed(session, user_id, wanted, before=before)
 
     sources = await follows.list_pull_sources(session, user_id, PULL_SOURCES_PER_READ)
     source_keys = {_source_key(source): source for source in sources}
@@ -74,15 +76,13 @@ async def _read_prepared(
     return found[:wanted]
 
 
-async def _rebuild_user_feed(session: AsyncSession, redis: Redis, user_id: int) -> None:
-    # Marked active before the query: a post published meanwhile is added by the worker
-    await feed_cache.mark_user_active(redis, user_id)
+async def _rebuild_user_feed(session: AsyncSession, redis: Redis, user_id: int) -> bool:
+    """Fill the personal feed from PostgreSQL; False when it was dropped meanwhile."""
+    generation = await feed_cache.begin_feed_rebuild(redis, user_id)
     positions = await posts.list_latest_of_push_followed_authors(
         session, user_id, feed_cache.FEED_MAX_ENTRIES
     )
-    await feed_cache.add_to_user_feeds(redis, [user_id], positions)
-    await feed_cache.mark_feed_built(redis, user_id)
-    await feed_cache.prolong_user_feed(redis, user_id)
+    return await feed_cache.finish_feed_rebuild(redis, user_id, generation, positions)
 
 
 def _source_key(source: PullSource) -> str:

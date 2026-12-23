@@ -19,6 +19,10 @@ def built_feed(user_id: int) -> str:
     return f"feed:{user_id}:built"
 
 
+def feed_generation(user_id: int) -> str:
+    return f"feed:{user_id}:gen"
+
+
 def author_source(author_id: int) -> str:
     return f"source:author:{author_id}"
 
