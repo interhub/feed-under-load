@@ -162,8 +162,16 @@ section > .button,
 }
 
 .post-list li {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
   padding-block: 1.25rem;
   border-top: 1px solid var(--line);
+}
+
+.post-list article {
+  flex: 1;
+  min-width: 0;
 }
 
 .post-link {
@@ -228,6 +236,22 @@ section > .button,
 .picture-photo > img {
   object-fit: cover;
   border-radius: 0.75rem;
+}
+
+.post-thumb {
+  flex: none;
+  width: 5.5rem;
+  aspect-ratio: 4 / 3;
+}
+
+@media (min-width: 40.0625rem) {
+  .post-list li {
+    gap: 1.5rem;
+  }
+
+  .post-thumb {
+    width: 7.5rem;
+  }
 }
 
 /* The drawn blot stands in while a picture file is missing */

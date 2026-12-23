@@ -75,7 +75,7 @@ test("profile has a subscribe button and stays short", async ({ page }) => {
 test("a missing picture file shows the drawn placeholder", async ({ page }) => {
   await page.route("**/illustrations/*.webp", (route) => route.abort());
   await page.goto("/");
-  await expect(page.locator(".blot")).toBeVisible();
+  await expect(page.locator(".hero .blot")).toBeVisible();
 });
 
 test("unknown post and unknown author answer 404 with a friendly page", async ({ page }) => {

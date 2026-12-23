@@ -14,6 +14,12 @@ const POST_MEDIA_FALLBACK_HEIGHT = 480;
 const POST_MEDIA_MIN_RATIO = 0.5;
 const POST_MEDIA_MAX_RATIO = 2;
 
+// The small photo beside a post in a list, always drawn 4:3
+export const POST_THUMB_SIZES = "(max-width: 40rem) 5.5rem, 7.5rem";
+const POST_THUMB_WIDTHS = [120, 240, 360] as const;
+const POST_THUMB_WIDTH = 120;
+const POST_THUMB_HEIGHT = 90;
+
 // Both side paddings of the page, 1.25rem each
 const PAGE_PADDING_PX = 40;
 
@@ -66,6 +72,24 @@ function readPicsumAddress(url: URL): PicsumAddress | null {
   return { prefix, width, height, search: url.search };
 }
 
+function picsumSources(
+  { prefix, search }: PicsumAddress,
+  widths: readonly number[],
+  defaultWidth: number,
+  ratio: number,
+): ImageSources {
+  const heightFor = (width: number) => Math.round(width * ratio);
+  // The URL parser already left the path segments percent-encoded
+  const path = prefix.map((segment) => `${segment}/`).join("");
+  const address = (width: number) => `https://${PICSUM_HOST}/${path}${width}/${heightFor(width)}${search}`;
+  return {
+    src: address(defaultWidth),
+    srcSet: widths.map((width) => `${address(width)} ${width}w`).join(", "),
+    width: defaultWidth,
+    height: heightFor(defaultWidth),
+  };
+}
+
 function readHttpUrl(value: string): URL | null {
   try {
     const url = new URL(value);
@@ -99,15 +123,18 @@ export function postMediaSources(mediaUrl: string): ImageSources | null {
     storedRatio >= POST_MEDIA_MIN_RATIO && storedRatio <= POST_MEDIA_MAX_RATIO
       ? storedRatio
       : POST_MEDIA_FALLBACK_HEIGHT / POST_MEDIA_DEFAULT_WIDTH;
-  const heightFor = (width: number) => Math.round(width * ratio);
-  // The URL parser already left the path segments percent-encoded
-  const prefix = picsum.prefix.join("/");
-  const address = (width: number) =>
-    `https://${PICSUM_HOST}/${prefix ? `${prefix}/` : ""}${width}/${heightFor(width)}${picsum.search}`;
-  return {
-    src: address(POST_MEDIA_DEFAULT_WIDTH),
-    srcSet: POST_MEDIA_WIDTHS.map((width) => `${address(width)} ${width}w`).join(", "),
-    width: POST_MEDIA_DEFAULT_WIDTH,
-    height: heightFor(POST_MEDIA_DEFAULT_WIDTH),
-  };
+  return picsumSources(picsum, POST_MEDIA_WIDTHS, POST_MEDIA_DEFAULT_WIDTH, ratio);
+}
+
+/** The same photo for a list: small picsum files cut to 4:3, any other http(s) address as it is. */
+export function postThumbSources(mediaUrl: string): ImageSources | null {
+  const url = readHttpUrl(mediaUrl.trim());
+  if (!url) {
+    return null;
+  }
+  const picsum = readPicsumAddress(url);
+  if (!picsum) {
+    return { src: url.href, width: POST_THUMB_WIDTH, height: POST_THUMB_HEIGHT };
+  }
+  return picsumSources(picsum, POST_THUMB_WIDTHS, POST_THUMB_WIDTH, POST_THUMB_HEIGHT / POST_THUMB_WIDTH);
 }

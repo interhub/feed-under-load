@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { PostThumb } from "@/components/PostThumb";
 import { formatDate, shorten } from "@/lib/format";
 import type { Post } from "@/lib/types";
 
@@ -13,6 +14,7 @@ export function PostList({ posts, wordsPerPost }: PostListProps) {
     <ul className="post-list">
       {posts.map((post) => (
         <li key={post.id}>
+          <PostThumb postId={post.id} mediaUrl={post.mediaUrl} />
           <article>
             <p className="meta">
               <Link href={`/u/${post.author.handle}`} prefetch={false}>

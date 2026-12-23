@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { postMediaSources } from "@/lib/imageSources";
+import { postMediaSources, postThumbSources } from "@/lib/imageSources";
 
 // Pure function checks: no page and no running stack are needed
 const PICSUM = "https://picsum.photos";
@@ -67,4 +67,22 @@ test("zero, non-numeric and huge picsum sizes are shown as they are", () => {
 test("other http addresses are shown as they are and other schemes are not shown", () => {
   expect(postMediaSources("https://example.com/photo.jpg")).toEqual(shownAsIs("https://example.com/photo.jpg"));
   expect(postMediaSources("javascript:alert(1)")).toBeNull();
+});
+
+test("a list photo asks picsum for small 4:3 files whatever the stored size", () => {
+  const base = `${PICSUM}/seed/x`;
+  for (const size of ["800/600", "400/801"]) {
+    expect(postThumbSources(`${base}/${size}`), size).toEqual({
+      src: `${base}/120/90`,
+      srcSet: `${base}/120/90 120w, ${base}/240/180 240w, ${base}/360/270 360w`,
+      width: 120,
+      height: 90,
+    });
+  }
+  expect(postThumbSources("https://example.com/photo.jpg")).toEqual({
+    src: "https://example.com/photo.jpg",
+    width: 120,
+    height: 90,
+  });
+  expect(postThumbSources("javascript:alert(1)")).toBeNull();
 });

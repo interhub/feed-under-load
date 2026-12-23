@@ -40,6 +40,24 @@ test("post media offers picsum widths and a phone downloads the narrow one", asy
   await context.close();
 });
 
+test("every post in a list has a small photo on the left that opens the post", async ({ page }) => {
+  await page.route("https://picsum.photos/**", (route) => route.fulfill(PICTURE));
+  for (const [width, thumbWidth] of [[360, 88], [1280, 120]] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(freshHome());
+    const items = page.locator(".post-list li");
+    expect(await page.locator(".post-list .post-thumb img").count()).toBe(await items.count());
+    const thumb = await items.first().locator(".post-thumb").boundingBox();
+    const text = await items.first().locator("article").boundingBox();
+    expect(thumb?.width).toBeCloseTo(thumbWidth, 0);
+    expect((thumb?.x ?? 0) + (thumb?.width ?? 0)).toBeLessThan(text?.x ?? 0);
+  }
+  const first = page.locator(".post-list li").first();
+  const href = await first.locator(".post-link").getAttribute("href");
+  await first.locator(".post-thumb").click();
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+});
+
 test("illustrations offer three widths with sizes", async ({ page }) => {
   await page.goto(freshHome());
   const hero = page.locator(HERO);
