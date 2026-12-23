@@ -5,6 +5,8 @@ x-backend: &backend
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-feed}:${POSTGRES_PASSWORD:-feed}@postgres:5432/${POSTGRES_DB:-feed}
     REDIS_URL: redis://redis:6379/0
     COMMENTS_URL: http://comments:8000
+    SESSION_SECRET: ${SESSION_SECRET:-local-demo-session-secret}
+    SEED_DEMO: ${SEED_DEMO:-1}
   depends_on:
     postgres:
       condition: service_healthy
