@@ -284,7 +284,7 @@ def _forget_feeds(feed_key: str, publisher_id: int, category_id: object) -> None
     """Drop the sets the measurement filled, so the next read rebuilds them from the database.
 
     A thousand measurement posts push the real ones out of the capped sets of the author and
-    the category, and their withdrawal leaves the sets empty while the loaded marks stay.
+    the category, and their withdrawal leaves the sets without those entries.
     """
     keys = [feed_key, f"{feed_key}:built", f"{feed_key}:active"]
     for source_key in (f"source:category:{category_id}", f"source:author:{publisher_id}"):

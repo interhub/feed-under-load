@@ -47,8 +47,7 @@ async def test_feed_reads_only_the_most_recently_followed_pull_sources(
         post_by_author[author_id] = post_id
         source_key = redis_keys.author_source(author_id)
         position = FeedPosition.of(published_at, post_id)
-        await feed_cache.add_positions(app.state.redis, [source_key], [position])
-        await feed_cache.mark_source_loaded(app.state.redis, source_key)
+        await feed_cache.fill_source(app.state.redis, source_key, [position])
     await sign_in(client, world.reader_id)
 
     ids = await feed_ids(client, limit=50)

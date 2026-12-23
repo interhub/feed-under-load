@@ -138,6 +138,27 @@ async def test_activity_mark_outlives_the_built_mark_after_a_rebuild(
     assert active_expires_at >= built_expires_at
 
 
+async def test_redis_emptied_during_a_rebuild_leaves_the_reader_active(
+    app: FastAPI,
+    client: AsyncClient,
+    world: World,
+    session_factory: Factory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _signed_in_follower(client, world, session_factory)
+    redis = app.state.redis
+
+    async def empty_redis() -> None:
+        await redis.flushdb()
+
+    with monkeypatch.context() as patch:
+        _run_after_rebuild_query(patch, empty_redis)
+        await _read_ids(app, world.reader_id)
+
+    assert await redis.exists(redis_keys.built_feed(world.reader_id)) == 1
+    assert await redis.exists(redis_keys.active_user(world.reader_id)) == 1
+
+
 async def test_unfollow_event_delivered_twice_leaves_the_feed_rebuildable(
     app: FastAPI, client: AsyncClient, world: World, session_factory: Factory
 ) -> None:

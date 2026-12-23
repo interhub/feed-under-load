@@ -195,5 +195,4 @@ async def _load_sources(
             positions = await posts.list_latest_of_category(
                 session, source.target_id, feed_cache.FEED_MAX_ENTRIES
             )
-        await feed_cache.add_positions(redis, [key], positions)
-        await feed_cache.mark_source_loaded(redis, key)
+        await feed_cache.fill_source(redis, key, positions)

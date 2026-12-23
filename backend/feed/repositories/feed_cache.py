@@ -23,7 +23,8 @@ MEMBER_ID_DIGITS = 20
 FIRST_FEED_GENERATION = "0"
 # Writes a rebuilt feed and its "built" mark only if no unfollow dropped the feed since the
 # rebuild began. Entries are added to the set, so posts the fan-out put there meanwhile stay.
-# The activity mark is prolonged last: it must not expire before the "built" mark.
+# The activity mark is set again, and last: a feed marked built without it would get no new posts,
+# and it must not expire before the "built" mark.
 # KEYS: feed, "built" mark, generation, activity mark. ARGV: generation read at the start,
 # TTL, size limit, generation of a new feed, then score and member of every entry.
 REBUILD_FEED_SCRIPT = """
@@ -36,7 +37,7 @@ end
 redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -tonumber(ARGV[3]) - 1)
 redis.call('EXPIRE', KEYS[1], ARGV[2])
 redis.call('SET', KEYS[2], 1, 'EX', ARGV[2])
-redis.call('EXPIRE', KEYS[4], ARGV[2])
+redis.call('SET', KEYS[4], 1, 'EX', ARGV[2])
 return 1
 """
 # Drops a post from shared sets. A set left below its size limit loses its "loaded" mark in the
@@ -277,5 +278,13 @@ async def find_unloaded_sources(redis: Redis, source_keys: Sequence[str]) -> lis
     return [key for key, mark in zip(source_keys, marks, strict=True) if mark is None]
 
 
-async def mark_source_loaded(redis: Redis, source_key: str) -> None:
-    await redis.set(redis_keys.loaded_source(source_key), 1, ex=LOADED_SOURCE_TTL_SECONDS)
+async def fill_source(redis: Redis, source_key: str, positions: Collection[FeedPosition]) -> None:
+    """Add the posts read from PostgreSQL and mark the shared set loaded in one transaction.
+
+    A post removed between the two steps would leave a shorter set marked whole.
+    """
+    async with redis.pipeline(transaction=True) as pipeline:
+        if positions:
+            _queue_add(pipeline, source_key, positions)
+        pipeline.set(redis_keys.loaded_source(source_key), 1, ex=LOADED_SOURCE_TTL_SECONDS)
+        await _execute(pipeline)
