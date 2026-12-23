@@ -51,6 +51,7 @@ async def test_unreachable_database_answers_503_json(
         app.state.session_factory = create_session_factory(engine)
         try:
             read = await client.get("/api/posts/1")
+            latest = await client.get("/api/posts")
             write = await client.post(
                 "/api/follows", json={"target_type": "author", "target_id": world.author_id}
             )
@@ -58,6 +59,6 @@ async def test_unreachable_database_answers_503_json(
             app.state.session_factory = healthy_factory
             await engine.dispose()
 
-    for response in (read, write):
+    for response in (read, latest, write):
         assert response.status_code == 503
         assert response.json() == {"detail": "Database unavailable"}

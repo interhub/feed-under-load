@@ -1,15 +1,34 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Path, Response
 
 from feed.api.dependencies import CurrentUser, SessionDependency
+from feed.api.pagination import DEFAULT_PAGE_SIZE, PageCursor, PageLimit
 from feed.schemas.common import MAX_DATABASE_ID
+from feed.schemas.feed import FeedResponse
 from feed.schemas.posts import PostCreateRequest, PostResponse
-from feed.services.posts import delete_post, get_post, publish_post
+from feed.services.posts import delete_post, get_post, publish_post, read_latest_posts
+
+PUBLIC_CACHE_CONTROL = "public, s-maxage=30"
 
 router = APIRouter()
 
 PostId = Annotated[int, Path(gt=0, le=MAX_DATABASE_ID)]
+
+
+@router.get("/api/posts")
+async def read_latest(
+    response: Response,
+    session: SessionDependency,
+    cursor: PageCursor = None,
+    limit: PageLimit = DEFAULT_PAGE_SIZE,
+) -> FeedResponse:
+    page = await read_latest_posts(session, cursor, limit)
+    response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
+    return FeedResponse(
+        items=[PostResponse.model_validate(post) for post in page.posts],
+        next_cursor=page.next_cursor,
+    )
 
 
 @router.get("/api/posts/{post_id}")

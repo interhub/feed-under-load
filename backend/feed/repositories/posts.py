@@ -30,6 +30,28 @@ async def mark_deleted(session: AsyncSession, post_id: int, author_id: int) -> b
     return await session.scalar(statement) is not None
 
 
+def _newest_visible(limit: int, before: FeedPosition | None) -> Select[Post]:
+    statement = (
+        select(Post)
+        .where(Post.deleted_at.is_(None))
+        .options(joinedload(Post.author), selectinload(Post.categories))
+        .order_by(Post.created_at.desc(), Post.id.desc())
+        .limit(limit)
+    )
+    if before is None:
+        return statement
+    return statement.where(
+        tuple_(Post.created_at, Post.id) < tuple_(before.published_at, before.post_id)
+    )
+
+
+async def list_latest(
+    session: AsyncSession, limit: int, *, before: FeedPosition | None = None
+) -> list[Post]:
+    """Newest live posts of all authors."""
+    return list(await session.scalars(_newest_visible(limit, before)))
+
+
 async def list_feed(
     session: AsyncSession,
     user_id: int,
@@ -47,17 +69,7 @@ async def list_feed(
         .join(CategoryFollow, CategoryFollow.category_id == post_categories.c.category_id)
         .where(post_categories.c.post_id == Post.id, CategoryFollow.follower_id == user_id)
     )
-    statement = (
-        select(Post)
-        .where(Post.deleted_at.is_(None), or_(followed_author, followed_category))
-        .options(joinedload(Post.author), selectinload(Post.categories))
-        .order_by(Post.created_at.desc(), Post.id.desc())
-        .limit(limit)
-    )
-    if before is not None:
-        statement = statement.where(
-            tuple_(Post.created_at, Post.id) < tuple_(before.published_at, before.post_id)
-        )
+    statement = _newest_visible(limit, before).where(or_(followed_author, followed_category))
     if post_ids is not None:
         statement = statement.where(Post.id.in_(post_ids))
     return list(await session.scalars(statement))

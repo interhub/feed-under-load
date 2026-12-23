@@ -1,7 +1,6 @@
 """Reading the feed of one user."""
 
 import logging
-from dataclasses import dataclass
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -10,19 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from feed.models.posts import Post
 from feed.repositories import feed_cache, follows, posts, redis_keys
 from feed.schemas.feed_position import FeedPosition
-from feed.services.cursor import decode_cursor, encode_cursor
+from feed.services.cursor import decode_cursor
 from feed.services.page_merge import merge_pages
+from feed.services.post_page import PostPage, cut_page
 
 # Larger than any page, so that one round is enough unless many entries are hidden
 SCAN_BATCH_ENTRIES = 100
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class FeedPage:
-    posts: list[Post]
-    next_cursor: str | None
 
 
 async def read_feed(
@@ -32,9 +26,8 @@ async def read_feed(
     cursor: str | None,
     limit: int,
     big_author_threshold: int,
-) -> FeedPage:
+) -> PostPage:
     before = None if cursor is None else decode_cursor(cursor)
-    # One post over the limit tells whether there is a next page
     wanted = limit + 1
     try:
         found = await _read_prepared(session, redis, user_id, before, wanted, big_author_threshold)
@@ -42,11 +35,7 @@ async def read_feed(
         logger.warning("feed read from the database user_id=%s error=%r", user_id, error)
         found = await posts.list_feed(session, user_id, wanted, before=before)
 
-    page = found[:limit]
-    next_cursor = None
-    if len(found) > limit:
-        next_cursor = encode_cursor(FeedPosition.of(page[-1].created_at, page[-1].id))
-    return FeedPage(page, next_cursor)
+    return cut_page(found, limit)
 
 
 async def _read_prepared(

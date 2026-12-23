@@ -5,7 +5,9 @@ from feed.models.posts import Post
 from feed.models.users import User
 from feed.repositories import categories, outbox, posts
 from feed.schemas.events import PostDeletedPayload, PostPublishedPayload
+from feed.services.cursor import decode_cursor
 from feed.services.errors import ForbiddenError, InvalidRequestError, NotFoundError
+from feed.services.post_page import PostPage, cut_page
 
 
 async def get_post(session: AsyncSession, post_id: int) -> Post:
@@ -13,6 +15,12 @@ async def get_post(session: AsyncSession, post_id: int) -> Post:
     if post is None:
         raise NotFoundError("Post not found")
     return post
+
+
+async def read_latest_posts(session: AsyncSession, cursor: str | None, limit: int) -> PostPage:
+    before = None if cursor is None else decode_cursor(cursor)
+    found = await posts.list_latest(session, limit + 1, before=before)
+    return cut_page(found, limit)
 
 
 async def publish_post(
