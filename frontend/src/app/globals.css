@@ -215,10 +215,10 @@ a {
   height: 8rem;
   background: linear-gradient(
     to bottom,
-    color-mix(in oklab, var(--surface) 70%, transparent) 0,
-    color-mix(in oklab, var(--surface) 62%, transparent) 40%,
-    color-mix(in oklab, var(--surface) 30%, transparent) 68%,
-    color-mix(in oklab, var(--surface) 9%, transparent) 87%,
+    color-mix(in oklab, var(--surface) 80%, transparent) 0,
+    color-mix(in oklab, var(--surface) 72%, transparent) 40%,
+    color-mix(in oklab, var(--surface) 38%, transparent) 68%,
+    color-mix(in oklab, var(--surface) 12%, transparent) 87%,
     transparent 100%
   );
 }

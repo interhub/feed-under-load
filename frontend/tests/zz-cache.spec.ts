@@ -170,8 +170,8 @@ test("a deleted post leaves the cache", async ({ request }) => {
   expect((await request.post("/api/session", { data: { user_id: 1 } })).status()).toBe(204);
   const created = await request.post("/api/posts", {
     data: {
-      text: "Утка проверяет, что удалённый пост уходит из кэша",
-      media_url: "https://picsum.photos/seed/deleted/800/600",
+      text: "Тест проверяет, что удалённый пост уходит из кэша",
+      media_url: "https://example.com/deleted.webp",
       category_ids: [sample.categories[0]?.id],
     },
   });
