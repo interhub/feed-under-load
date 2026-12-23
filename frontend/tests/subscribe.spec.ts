@@ -46,6 +46,20 @@ test("after hydration the state changes without a reload, a double click adds on
   expect(countFollows(2, authorId)).toBe("1");
 });
 
+test("the own profile has no subscribe form, other viewers and profiles keep it", async ({ page, context }) => {
+  const button = page.getByRole("button", { name: "Подписаться" });
+  await page.goto("/u/anna");
+  await expect(button, "guest").toBeVisible();
+
+  await prepareSubscriber(context, 1);
+  await page.goto("/u/anna?subscribe=failed");
+  await expect(page.getByRole("heading", { name: "Анна" })).toBeVisible();
+  await expect(button, "own profile").toHaveCount(0);
+  await expect(page.getByText("Не получилось подписаться.")).toHaveCount(0);
+  await page.goto(PROFILE);
+  await expect(button, "another profile").toBeVisible();
+});
+
 test("a guest who presses subscribe lands on the login", async ({ page }) => {
   await page.goto(PROFILE, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Подписаться" }).click();

@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { compose, prepareSubscriber } from "./helpers";
+import { compose, freshQuery, prepareSubscriber } from "./helpers";
 
 const PAGE_LIFETIME_MS = 60_000;
 
 test("guests share the cache: the second request is a HIT, no cookies are set", async ({ request }) => {
   for (const path of ["/", "/posts/37", "/u/duck_walks", "/feed"]) {
-    const url = `${path}?probe=${Date.now()}`;
+    const url = `${path}?${freshQuery()}`;
     const first = await request.get(url);
     const startedAt = performance.now();
     const second = await request.get(url);
@@ -27,7 +27,7 @@ test("a signed-in user bypasses the cache", async ({ context }) => {
 });
 
 test("RSC and HTML answers of one address are cached apart, POST is not cached", async ({ request }) => {
-  const url = `/posts/36?probe=${Date.now()}`;
+  const url = `/posts/36?${freshQuery()}`;
   await request.get(url);
   const flight = await request.get(url, { headers: { RSC: "1" } });
   expect(flight.headers()["content-type"]).toContain("text/x-component");
@@ -35,6 +35,78 @@ test("RSC and HTML answers of one address are cached apart, POST is not cached",
 
   const post = await request.post("/api/session", { data: { user_id: 1 } });
   expect(post.headers()["x-cache-status"]).toBeUndefined();
+});
+
+test("arguments the app does not read share one entry", async ({ request }) => {
+  const url = `/posts/36?${freshQuery()}`;
+  expect((await request.get(url)).headers()["x-cache-status"]).toBe("MISS");
+  expect((await request.get(`${url}&fbclid=X`)).headers()["x-cache-status"]).toBe("HIT");
+
+  await request.get(`/api/posts/36/comments?r=${Date.now()}`);
+  const comments = await request.get(`/api/posts/36/comments?r=${Date.now()}`);
+  // STALE and UPDATING: the shared entry had expired before the first of the two requests
+  expect(comments.headers()["x-cache-status"]).toMatch(/^(HIT|STALE|UPDATING)$/);
+});
+
+test("arguments the app reads keep their own entries", async ({ page, request }) => {
+  const cursors: string[] = [];
+  for (const limit of [2, 3]) {
+    const response = await request.get(`/api/posts?author=duck_walks&limit=${limit}`);
+    cursors.push(((await response.json()) as { next_cursor: string }).next_cursor);
+  }
+  const query = freshQuery();
+  const bodies: string[] = [];
+  for (const cursor of cursors) {
+    const url = `/u/duck_walks?${query}&cursor=${encodeURIComponent(cursor)}`;
+    expect((await request.get(url)).headers()["x-cache-status"]).toBe("MISS");
+    const second = await request.get(url);
+    expect(second.headers()["x-cache-status"]).toBe("HIT");
+    bodies.push((await second.text()).match(/href="\/posts\/\d+"/g)?.join() ?? "");
+  }
+  expect(bodies[0]).not.toBe(bodies[1]);
+
+  const home = `/?${freshQuery()}`;
+  const note = page.getByText("Чтобы подписаться, сначала войдите.");
+  await page.goto(home);
+  await expect(note).toHaveCount(0);
+  await page.goto(`${home}&login=required&fbclid=X`);
+  await expect(note).toBeVisible();
+});
+
+test("arguments that nginx and the app would read differently are not cached", async ({ request }) => {
+  const url = `/?${freshQuery()}`;
+  for (const extra of ["log%69n=required", "LOGIN=required", "login=required&login=x", "cursor=a&r=1&cursor=b"]) {
+    const response = await request.get(`${url}&${extra}`);
+    expect(response.headers()["x-cache-status"], extra).toBe("BYPASS");
+  }
+  expect((await request.get(url)).headers()["x-cache-status"]).toBe("MISS");
+});
+
+test("a deleted post leaves the cache", async ({ request }) => {
+  test.setTimeout(150_000);
+  const sample = (await (await request.get("/api/posts/40")).json()) as { categories: { id: number }[] };
+  expect((await request.post("/api/session", { data: { user_id: 1 } })).status()).toBe(204);
+  const created = await request.post("/api/posts", {
+    data: {
+      text: "Утка проверяет, что удалённый пост уходит из кэша",
+      media_url: "https://picsum.photos/seed/deleted/800/600",
+      category_ids: [sample.categories[0]?.id],
+    },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: number };
+  // Without the session, so the pages come through the shared cache
+  expect((await request.delete("/api/session")).status()).toBe(204);
+  const url = `/posts/${id}?${freshQuery()}`;
+  expect((await request.get(url)).status()).toBe(200);
+
+  expect((await request.post("/api/session", { data: { user_id: 1 } })).status()).toBe(204);
+  expect((await request.delete(`/api/posts/${id}`)).status()).toBe(204);
+  expect((await request.delete("/api/session")).status()).toBe(204);
+  expect((await request.get(url)).status(), "still cached").toBe(200);
+
+  await new Promise((resolve) => setTimeout(resolve, PAGE_LIFETIME_MS + 2000));
+  await expect.poll(async () => (await request.get(url)).status(), { timeout: 8000 }).toBe(404);
 });
 
 test("internal routes are not exposed", async ({ request }) => {
@@ -45,14 +117,14 @@ test("internal routes are not exposed", async ({ request }) => {
 
 test("a spoofed internal header changes nothing", async ({ request }) => {
   const forged = Buffer.from(JSON.stringify({ kind: "not_found" })).toString("base64");
-  const response = await request.get(`/posts/35?probe=${Date.now()}`, { headers: { "x-page-data": forged } });
+  const response = await request.get(`/posts/35?${freshQuery()}`, { headers: { "x-page-data": forged } });
   expect(response.status()).toBe(200);
 });
 
 test("slow comments do not slow the page down", async ({ page, request }) => {
   compose(["up", "-d", "--wait", "comments"], { COMMENTS_DELAY_MS: "3000" });
   try {
-    const url = `/posts/34?probe=${Date.now()}`;
+    const url = `/posts/34?${freshQuery()}`;
     const startedAt = performance.now();
     const response = await request.get(url);
     const elapsed = Math.round(performance.now() - startedAt);
@@ -71,12 +143,17 @@ test("a backend that does not answer gives a friendly 503 in time", async ({ pag
   try {
     for (const path of ["/posts/33", "/u/anna"]) {
       const startedAt = Date.now();
-      const response = await page.goto(`${path}?probe=${startedAt}`);
+      const response = await page.goto(`${path}?${freshQuery()}`);
       const elapsed = Date.now() - startedAt;
       console.log(`${path} with a hung backend: ${elapsed} ms`);
       expect(response?.status(), path).toBe(503);
       expect(elapsed, path).toBeLessThan(3000);
       await expect(page.getByRole("heading", { name: "Пруд замутился" })).toBeVisible();
+    }
+    for (const path of ["/api/posts/33", `/api/posts/999${Date.now() % 1_000_000}/comments`]) {
+      const startedAt = Date.now();
+      expect((await page.request.get(path)).status(), path).toBe(504);
+      expect(Date.now() - startedAt, path).toBeLessThan(3000);
     }
   } finally {
     compose(["unpause", "backend"]);
@@ -85,7 +162,7 @@ test("a backend that does not answer gives a friendly 503 in time", async ({ pag
 
 test("with the backend down guests still get the expired page from the cache", async ({ request }) => {
   test.setTimeout(150_000);
-  const url = `/posts/32?probe=${Date.now()}`;
+  const url = `/posts/32?${freshQuery()}`;
   expect((await request.get(url)).status()).toBe(200);
   await new Promise((resolve) => setTimeout(resolve, PAGE_LIFETIME_MS + 2000));
   compose(["stop", "backend"]);

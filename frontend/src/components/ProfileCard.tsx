@@ -5,10 +5,11 @@ import type { Profile } from "@/lib/types";
 
 type ProfileCardProps = {
   profile: Profile;
+  isOwnProfile: boolean;
   hasSubscribeFailed: boolean;
 };
 
-export function ProfileCard({ profile, hasSubscribeFailed }: ProfileCardProps) {
+export function ProfileCard({ profile, isOwnProfile, hasSubscribeFailed }: ProfileCardProps) {
   return (
     <section className="hero">
       <div>
@@ -17,8 +18,8 @@ export function ProfileCard({ profile, hasSubscribeFailed }: ProfileCardProps) {
           @{profile.handle} · подписчиков: {profile.followersCount.toLocaleString("ru-RU")}
         </p>
         <p className="lead">{shorten(profile.bio, 40)}</p>
-        <SubscribeForm profile={profile} />
-        {hasSubscribeFailed && !profile.isFollowing && (
+        {!isOwnProfile && <SubscribeForm profile={profile} />}
+        {hasSubscribeFailed && !isOwnProfile && !profile.isFollowing && (
           <p className="note" role="alert">
             Не получилось подписаться. Попробуйте ещё раз.
           </p>

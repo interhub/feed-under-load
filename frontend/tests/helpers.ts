@@ -7,6 +7,14 @@ const ROOT = path.resolve(__dirname, "../..");
 
 export const AUTHOR_HANDLE = "duck_walks";
 
+let freshQueries = 0;
+
+/** A new page cache entry: "limit" is part of the cache key and no page reads it. */
+export function freshQuery(): string {
+  freshQueries += 1;
+  return `limit=${Date.now()}${freshQueries}`;
+}
+
 export function compose(args: string[], env: Record<string, string> = {}): string {
   return execFileSync("docker", ["compose", ...args], {
     cwd: ROOT,

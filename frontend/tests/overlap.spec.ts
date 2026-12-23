@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { AUTHOR_HANDLE, emulateDevice, STRONG_DEVICE } from "./helpers";
+import { AUTHOR_HANDLE, emulateDevice, freshQuery, STRONG_DEVICE } from "./helpers";
 
 const CONTENT = ".post-list li, .comment-list li, .post, .hero h1, .hero p, .button";
 
@@ -10,7 +10,7 @@ for (const path of ["/", "/posts/40", `/u/${AUTHOR_HANDLE}`]) {
   test(`on a phone the decoration covers no content on ${path}`, async ({ page, context }) => {
     await emulateDevice(context, STRONG_DEVICE);
     // A fresh address skips the shared cache, which may hold a page of an earlier build
-    await page.goto(`${path}?probe=${Date.now()}`, { waitUntil: "networkidle" });
+    await page.goto(`${path}?${freshQuery()}`, { waitUntil: "networkidle" });
     await expect(page.locator("html")).toHaveAttribute("data-tier", "high");
     await expect(page.getByTestId("ripples")).toHaveCount(1);
     await expect(page.locator(".post-list li, .comment-list li").first()).toBeVisible();

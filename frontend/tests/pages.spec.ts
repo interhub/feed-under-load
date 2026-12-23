@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { HOME_PAGE_SIZE } from "@/lib/backend";
 
-import { AUTHOR_HANDLE, countVisibleWords, logIn, prepareSubscriber } from "./helpers";
+import { AUTHOR_HANDLE, countVisibleWords, freshQuery, logIn, prepareSubscriber } from "./helpers";
 
 test("home shows posts and three demo logins", async ({ page }) => {
   await page.goto("/");
@@ -26,7 +26,7 @@ test("home lists the newest post from the backend first", async ({ page, request
   try {
     const latest = (await (await request.get("/api/posts?limit=1")).json()) as { items: { id: number }[] };
     expect(latest.items[0]?.id).toBe(id);
-    await page.goto(`/?probe=${Date.now()}`);
+    await page.goto(`/?${freshQuery()}`);
     await expect(page.locator(".post-link").first()).toHaveAttribute("href", `/posts/${id}`);
     expect(await countVisibleWords(page)).toBeLessThanOrEqual(150);
   } finally {
@@ -35,7 +35,7 @@ test("home lists the newest post from the backend first", async ({ page, request
 });
 
 test("home pages on with the cursor button", async ({ page }) => {
-  await page.goto(`/?probe=${Date.now()}`);
+  await page.goto(`/?${freshQuery()}`);
   const firstPage = await page.locator(".post-link").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
   await page.getByRole("link", { name: "Ещё" }).click();
   await expect(page).toHaveURL(/\?cursor=/);

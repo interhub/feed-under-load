@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { freshQuery } from "./helpers";
+
 // A stand-in picture large enough to keep a non-zero natural width at any density
 const PICTURE = {
   body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="720"><rect width="960" height="720" fill="#efe5d3"/></svg>',
@@ -8,7 +10,7 @@ const PICTURE = {
 const HERO = ".hero .picture img";
 
 // The HTML of "/" is shared from the nginx cache; a fresh address renders the current build
-const freshHome = () => `/?probe=${Date.now()}`;
+const freshHome = () => `/?${freshQuery()}`;
 
 test("post media offers picsum widths and a phone downloads the narrow one", async ({ browser, request }) => {
   const post = (await (await request.get("/api/posts/40")).json()) as { media_url: string };
@@ -19,7 +21,7 @@ test("post media offers picsum widths and a phone downloads the narrow one", asy
   const context = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   await page.route("https://picsum.photos/**", (route) => route.fulfill(PICTURE));
-  await page.goto(`/posts/40?probe=${Date.now()}`);
+  await page.goto(`/posts/40?${freshQuery()}`);
   const media = page.locator(".post .picture img");
   await expect(media).toHaveAttribute(
     "srcset",
@@ -84,7 +86,7 @@ test("a file that fails after hydration leaves the blot, not a broken picture", 
   await page.route("**/api/posts/*/comments", (route) =>
     route.fulfill({ body: '{"status":"unavailable","items":[]}', contentType: "application/json" }),
   );
-  await page.goto(`/posts/38?probe=${Date.now()}`);
+  await page.goto(`/posts/38?${freshQuery()}`);
   await expect(page.getByText("Комментарии загрузим позже.")).toBeVisible();
   const picture = page.locator(".comments-later .picture img");
   await expect(picture).toHaveJSProperty("hidden", true);

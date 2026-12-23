@@ -2,21 +2,21 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { AUTHOR_PAGE_SIZE } from "@/lib/backend";
 
-import { AUTHOR_HANDLE, countVisibleWords } from "./helpers";
+import { AUTHOR_HANDLE, countVisibleWords, freshQuery } from "./helpers";
 
 function readHrefs(page: Page, selector: string): Promise<(string | null)[]> {
   return page.locator(selector).evaluateAll((links) => links.map((link) => link.getAttribute("href")));
 }
 
 test("profile lists only the posts of its author", async ({ page }) => {
-  await page.goto(`/u/${AUTHOR_HANDLE}?probe=${Date.now()}`);
+  await page.goto(`/u/${AUTHOR_HANDLE}?${freshQuery()}`);
   await expect(page.locator(".post-link")).toHaveCount(AUTHOR_PAGE_SIZE);
   expect(await readHrefs(page, ".post-list .meta a")).toEqual(Array(AUTHOR_PAGE_SIZE).fill(`/u/${AUTHOR_HANDLE}`));
   expect(await countVisibleWords(page)).toBeLessThanOrEqual(150);
 });
 
 test("profile pages on with the cursor button", async ({ page }) => {
-  await page.goto(`/u/${AUTHOR_HANDLE}?probe=${Date.now()}`);
+  await page.goto(`/u/${AUTHOR_HANDLE}?${freshQuery()}`);
   const firstPage = await readHrefs(page, ".post-link");
   await page.getByRole("link", { name: "Ещё" }).click();
   await expect(page).toHaveURL(new RegExp(`/u/${AUTHOR_HANDLE}\\?cursor=`));
@@ -30,7 +30,7 @@ test("profile pages on with the cursor button", async ({ page }) => {
 });
 
 test("an author without posts gets an empty line", async ({ page }) => {
-  await page.goto(`/u/vera?probe=${Date.now()}`);
+  await page.goto(`/u/vera?${freshQuery()}`);
   await expect(page.getByText("Пока ни одного поста.")).toBeVisible();
   await expect(page.locator(".post-link")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Ещё" })).toHaveCount(0);
@@ -40,7 +40,7 @@ test.describe("without scripts", () => {
   test.use({ javaScriptEnabled: false });
 
   test("the author's posts are still listed", async ({ page }) => {
-    await page.goto(`/u/${AUTHOR_HANDLE}?probe=${Date.now()}`);
+    await page.goto(`/u/${AUTHOR_HANDLE}?${freshQuery()}`);
     await expect(page.locator(".post-link")).toHaveCount(AUTHOR_PAGE_SIZE);
   });
 });
