@@ -1,6 +1,6 @@
 # Ответы на тестовое задание: лента и страницы под нагрузкой
 
-Рабочее демо: https://feed.5.180.173.9.sslip.io . Код: https://github.com/interhub/feed-under-load .
+Демо: https://feed.5.180.173.9.sslip.io . Код: https://github.com/interhub/feed-under-load .
 
 Цифры сняты 23.12.2026 командой `make measure` на локальном стенде на коде коммита `a5f37ef`. Кэш проверен на 100 одновременных гостях, остальное без нагрузки.
 
