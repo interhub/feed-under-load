@@ -2,8 +2,10 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Cookie, Depends, HTTPException, Request
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from feed.clients.comments_client import CommentsClient
 from feed.config import Settings
 from feed.models.users import User
 from feed.services.sessions import read_session
@@ -22,7 +24,19 @@ async def provide_session(request: Request) -> AsyncIterator[AsyncSession]:
         yield session
 
 
+def provide_redis(request: Request) -> Redis:
+    redis: Redis = request.app.state.redis
+    return redis
+
+
+def provide_comments_client(request: Request) -> CommentsClient:
+    client: CommentsClient = request.app.state.comments_client
+    return client
+
+
 SettingsDependency = Annotated[Settings, Depends(provide_settings)]
+RedisDependency = Annotated[Redis, Depends(provide_redis)]
+CommentsClientDependency = Annotated[CommentsClient, Depends(provide_comments_client)]
 SessionDependency = Annotated[AsyncSession, Depends(provide_session)]
 
 

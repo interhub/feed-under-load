@@ -8,6 +8,7 @@ from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from testcontainers.community.postgres import PostgresContainer
+from testcontainers.community.redis import RedisContainer
 
 from feed.config import Settings
 from feed.main import create_app
@@ -24,9 +25,19 @@ def database_url() -> Iterator[str]:
         yield postgres.get_connection_url()
 
 
+@pytest.fixture(scope="session")
+def redis_url() -> Iterator[str]:
+    with RedisContainer("redis:7-alpine") as redis:
+        yield f"redis://{redis.get_container_host_ip()}:{redis.get_exposed_port(6379)}/0"
+
+
 @pytest.fixture
-def settings(database_url: str) -> Settings:
-    return Settings(database_url=database_url, session_secret=SecretStr(TEST_SESSION_SECRET))
+def settings(database_url: str, redis_url: str) -> Settings:
+    return Settings(
+        database_url=database_url,
+        redis_url=redis_url,
+        session_secret=SecretStr(TEST_SESSION_SECRET),
+    )
 
 
 @pytest.fixture
@@ -36,6 +47,7 @@ async def app(settings: Settings) -> AsyncIterator[FastAPI]:
         tables = ", ".join(Base.metadata.tables)
         async with application.state.session_factory() as session, session.begin():
             await session.execute(text(f"TRUNCATE {tables} RESTART IDENTITY"))
+        await application.state.redis.flushdb()
         yield application
 
 

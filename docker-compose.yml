@@ -7,6 +7,7 @@ x-backend: &backend
     COMMENTS_URL: http://comments:8000
     SESSION_SECRET: ${SESSION_SECRET:-local-demo-session-secret}
     SEED_DEMO: ${SEED_DEMO:-1}
+    BIG_AUTHOR_THRESHOLD: ${BIG_AUTHOR_THRESHOLD:-10000}
   depends_on:
     postgres:
       condition: service_healthy
@@ -47,6 +48,15 @@ services:
   worker:
     <<: *backend
     command: ["python", "-m", "feed.worker"]
+    restart: unless-stopped
+    # The backend applies the migrations before it reports healthy
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "grep -q feed.worker /proc/1/cmdline"]
       interval: 10s
@@ -57,6 +67,7 @@ services:
     build: ./comments
     environment:
       COMMENTS_DELAY_MS: ${COMMENTS_DELAY_MS:-0}
+      COMMENTS_FAIL_RATE: ${COMMENTS_FAIL_RATE:-0}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
       interval: 5s

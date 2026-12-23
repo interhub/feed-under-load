@@ -1,10 +1,21 @@
 """Payloads of the outbox events."""
 
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel
 
+from feed.models.outbox import EventType
 from feed.schemas.follows import TargetType
+
+
+class StreamEvent(BaseModel):
+    """One entry of the event stream; `payload` is JSON of the model of its type."""
+
+    event_id: UUID
+    type: EventType
+    payload: str
+    created_at: datetime
 
 
 class PostPublishedPayload(BaseModel):
