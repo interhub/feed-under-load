@@ -47,7 +47,10 @@ async def run(settings: Settings) -> None:
     try:
         async with asyncio.TaskGroup() as tasks:
             tasks.create_task(
-                repeat(lambda: relay_once(session_factory, redis), RELAY_IDLE_SECONDS)
+                repeat(
+                    lambda: relay_once(session_factory, redis, settings.big_author_threshold),
+                    RELAY_IDLE_SECONDS,
+                )
             )
             # The blocking read of the stream is the pause of the consumer
             tasks.create_task(repeat(lambda: consume_once(context, consumer_name), 0))

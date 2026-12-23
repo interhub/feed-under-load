@@ -12,17 +12,17 @@ async def follow(
     follower_id: int,
     target_type: TargetType,
     target_id: int,
-    big_author_threshold: int,
 ) -> None:
-    """Subscribe once; a repeated call changes nothing and emits no event."""
+    """Subscribe once; a repeated call changes nothing and emits no event.
+
+    The audience of an author is counted from the event by the relay.
+    """
     if target_type is TargetType.AUTHOR:
         if target_id == follower_id:
             raise InvalidRequestError("You cannot follow yourself")
         if await users.get_by_id(session, target_id) is None:
             raise NotFoundError("Author not found")
         inserted = await follows.insert_author_follow(session, follower_id, target_id)
-        if inserted:
-            await users.add_followers(session, target_id, 1, big_author_threshold)
     else:
         if await categories.get_by_id(session, target_id) is None:
             raise NotFoundError("Category not found")
@@ -38,12 +38,9 @@ async def unfollow(
     follower_id: int,
     target_type: TargetType,
     target_id: int,
-    big_author_threshold: int,
 ) -> None:
     if target_type is TargetType.AUTHOR:
         removed = await follows.delete_author_follow(session, follower_id, target_id)
-        if removed:
-            await users.add_followers(session, target_id, -1, big_author_threshold)
     else:
         removed = await follows.delete_category_follow(session, follower_id, target_id)
 

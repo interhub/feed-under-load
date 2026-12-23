@@ -58,11 +58,9 @@ POST_TEXTS = (
 POSTS_COUNT = 40
 
 
-async def seed_demo_data(
-    session_factory: async_sessionmaker[AsyncSession], big_author_threshold: int
-) -> None:
+async def seed_demo_data(session_factory: async_sessionmaker[AsyncSession]) -> None:
     await _add_content(session_factory)
-    await _add_follows(session_factory, big_author_threshold)
+    await _add_follows(session_factory)
 
 
 async def _add_content(session_factory: async_sessionmaker[AsyncSession]) -> None:
@@ -81,9 +79,7 @@ async def _add_content(session_factory: async_sessionmaker[AsyncSession]) -> Non
         await _add_posts(session, authors, categories)
 
 
-async def _add_follows(
-    session_factory: async_sessionmaker[AsyncSession], big_author_threshold: int
-) -> None:
+async def _add_follows(session_factory: async_sessionmaker[AsyncSession]) -> None:
     """A repeated or parallel follow changes nothing, so an interrupted run is just repeated."""
     async with session_factory() as session:
         user_rows = await session.execute(select(User.handle, User.id))
@@ -93,16 +89,8 @@ async def _add_follows(
         for follower, authors, category in DEMO_FOLLOWS:
             follower_id = user_ids[follower]
             for author in authors:
-                await follow(
-                    session, follower_id, TargetType.AUTHOR, user_ids[author], big_author_threshold
-                )
-            await follow(
-                session,
-                follower_id,
-                TargetType.CATEGORY,
-                category_ids[category],
-                big_author_threshold,
-            )
+                await follow(session, follower_id, TargetType.AUTHOR, user_ids[author])
+            await follow(session, follower_id, TargetType.CATEGORY, category_ids[category])
 
 
 def _build_user(handle: str, name: str, bio: str) -> User:

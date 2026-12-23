@@ -20,7 +20,6 @@ from feed.services.feed import read_feed
 
 BASE_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 PAGE_SIZE = 20
-DEFAULT_BIG_AUTHOR_THRESHOLD = 10_000
 # Long enough to outlast the Redis budget of a read, short enough for a test
 REDIS_PAUSE_MS = 800
 REDIS_BACK_WAIT_SECONDS = 3.0
@@ -85,7 +84,6 @@ async def test_rebuild_that_began_before_an_unfollow_leaves_no_stale_built_feed(
                 world.reader_id,
                 TargetType.AUTHOR,
                 world.author_id,
-                DEFAULT_BIG_AUTHOR_THRESHOLD,
             )
         payload = FollowPayload(
             follower_id=world.reader_id, target_type=TargetType.AUTHOR, target_id=world.author_id

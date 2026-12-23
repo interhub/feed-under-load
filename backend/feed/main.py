@@ -31,9 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             app.state.session_factory = create_session_factory(engine)
             if app.state.settings.seed_demo:
-                await seed_demo_data(
-                    app.state.session_factory, app.state.settings.big_author_threshold
-                )
+                await seed_demo_data(app.state.session_factory)
             async with httpx.AsyncClient(base_url=app.state.settings.comments_url) as http_client:
                 app.state.comments_client = CommentsClient(http_client)
                 yield

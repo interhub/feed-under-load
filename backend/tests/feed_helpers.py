@@ -25,7 +25,8 @@ def fanout_context(app: FastAPI) -> FanoutContext:
 
 async def relay_all(app: FastAPI) -> int:
     total = 0
-    while moved := await relay_once(app.state.session_factory, app.state.redis):
+    threshold = app.state.settings.big_author_threshold
+    while moved := await relay_once(app.state.session_factory, app.state.redis, threshold):
         total += moved
     return total
 
