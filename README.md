@@ -22,6 +22,8 @@
 | <img src="docs/images/screens/home-desktop.webp" alt="Главная, компьютер"> | <img src="docs/images/screens/feed-desktop.webp" alt="Лента, компьютер"> |
 | 🖥️ Пост | 🖥️ Автор |
 | <img src="docs/images/screens/post-desktop.webp" alt="Пост, компьютер"> | <img src="docs/images/screens/user-desktop.webp" alt="Автор, компьютер"> |
+| 🐢 Пост №13 с медленными комментариями | |
+| <img src="docs/images/screens/slow-comments-desktop.webp" alt="Плашка вместо медленных комментариев"> | |
 
 | 📱 Главная | 📱 Пост |
 |---|---|
