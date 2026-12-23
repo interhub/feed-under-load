@@ -18,6 +18,17 @@
   }
 }
 
+@keyframes post-appear {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+.post-added {
+  animation: post-appear 300ms var(--curve-out) backwards;
+}
+
 .button {
   transition:
     transform var(--motion-press) var(--curve-out),

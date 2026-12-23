@@ -1,10 +1,9 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
-import { MoreLink } from "@/components/MoreLink";
 import { PostList } from "@/components/PostList";
 import { ProfileCard } from "@/components/ProfileCard";
-import { loadProfilePage } from "@/lib/backend";
+import { authorPostsPath, loadProfilePage } from "@/lib/backend";
 import { readPageData } from "@/lib/pageData";
 import { readSessionUserId, SESSION_COOKIE_NAME } from "@/lib/session";
 
@@ -32,12 +31,17 @@ export default async function ProfilePage({ params, searchParams }: ProfilePageP
       />
       <section className="wrap" aria-label="Посты автора">
         {posts.items.length > 0 ? (
-          <PostList posts={posts.items} hasAuthors={false} />
+          <PostList
+            posts={posts.items}
+            hasAuthors={false}
+            nextPage={{
+              cursor: posts.nextCursor,
+              apiPath: authorPostsPath(profile.handle),
+              pageHref: `/u/${profile.handle}`,
+            }}
+          />
         ) : (
           <p className="note">Пока ни одного поста.</p>
-        )}
-        {posts.nextCursor && (
-          <MoreLink href={`/u/${profile.handle}?cursor=${encodeURIComponent(posts.nextCursor)}`} />
         )}
       </section>
     </>

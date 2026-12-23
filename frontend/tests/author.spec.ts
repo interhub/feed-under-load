@@ -25,16 +25,22 @@ test("profile lists only the posts of its author", async ({ page, request }) => 
   expect(await countVisibleWords(page)).toBeLessThanOrEqual(150);
 });
 
-test("profile pages on with the cursor button", async ({ page, request }) => {
+test("profile adds older posts under the shown ones", async ({ page, request }) => {
   await page.goto(`/u/${AUTHOR_HANDLE}?${freshQuery()}`);
+  const address = page.url();
   const firstPage = await readHrefs(page, ".post-link");
-  await page.getByRole("link", { name: "Показать ещё" }).click();
-  await expect(page).toHaveURL(new RegExp(`/u/${AUTHOR_HANDLE}\\?cursor=`));
-  await expect(page.locator(`.post-link[href="${firstPage[0]}"]`)).toHaveCount(0);
-  const secondPage = await readHrefs(page, ".post-link");
-  expect(secondPage.length).toBeGreaterThan(0);
-  expect(secondPage.filter((href) => firstPage.includes(href))).toEqual([]);
+  const more = page.getByRole("link", { name: "Показать ещё" });
+  const nextAddress = (await more.getAttribute("href")) ?? "";
+  await more.click();
+  await expect.poll(() => page.locator(".post-link").count()).toBeGreaterThan(firstPage.length);
+  expect(page.url()).toBe(address);
+  const shown = await readHrefs(page, ".post-link");
+  expect(shown.slice(0, firstPage.length)).toEqual(firstPage);
+  expect(new Set(shown).size).toBe(shown.length);
   expect(new Set(await readAuthors(page, request))).toEqual(new Set([AUTHOR_HANDLE]));
+
+  await page.goto(nextAddress);
+  await expect(page.locator(".post-link").first()).toHaveAttribute("href", shown[firstPage.length] ?? "");
 });
 
 test("an author without posts gets an empty line", async ({ page }) => {

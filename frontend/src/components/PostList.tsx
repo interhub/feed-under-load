@@ -1,16 +1,14 @@
-import Link from "next/link";
-
-import { Byline } from "@/components/Byline";
-import { Photo } from "@/components/Photo";
-import { formatDate, previewTitle } from "@/lib/format";
+import { MorePosts } from "@/components/MorePosts";
+import { PostItem } from "@/components/PostItem";
 import type { Post } from "@/lib/types";
 
-// On a wide screen the first two posts stand side by side and a frame of 41.7% or 58.3%
-// of the page shows a photo about as wide as 60% of it; the page stops growing at 96rem
-const FIRST_SIZES = "(min-width: 102rem) 966px, (min-width: 56rem) 60vw, 100vw";
-const SECOND_SIZES = "(min-width: 102rem) 966px, (min-width: 56rem) 60vw, (min-width: 40rem) 15rem, 11rem";
-const SMALL_SIZES = "(min-width: 56rem) 13rem, (min-width: 40rem) 15rem, 11rem";
-const LARGE_POST_SIZES = [FIRST_SIZES, SECOND_SIZES];
+type NextPage = {
+  cursor: string | null;
+  /** The public API address of this list, without the cursor. */
+  apiPath: string;
+  /** The page that opens the next posts when the button is used as a link. */
+  pageHref: string;
+};
 
 type PostListProps = {
   posts: Post[];
@@ -18,39 +16,30 @@ type PostListProps = {
   isFirstOnPage?: boolean;
   /** One author's page names the author once, above the list. */
   hasAuthors?: boolean;
+  nextPage?: NextPage;
 };
 
-export function PostList({ posts, isFirstOnPage = false, hasAuthors = true }: PostListProps) {
+export function PostList({ posts, isFirstOnPage = false, hasAuthors = true, nextPage }: PostListProps) {
+  const items = posts.map((post, index) => (
+    <PostItem key={post.id} post={post} index={index} isFirstOnPage={isFirstOnPage} hasAuthors={hasAuthors} />
+  ));
+  if (!nextPage?.cursor) {
+    return <ul className="post-list">{items}</ul>;
+  }
+  const { cursor, apiPath, pageHref } = nextPage;
+  // Two lists may show the same posts, so the address is a part of the key
+  const storeKey = [apiPath, ...posts.map((post) => post.id), cursor].join(" ");
   return (
-    <ul className="post-list">
-      {posts.map((post, index) => (
-        <li key={post.id}>
-          <article className="post">
-            <div className="post-photo">
-              <Photo
-                url={post.mediaUrl}
-                sizes={LARGE_POST_SIZES[index] ?? SMALL_SIZES}
-                isWideOnPhone={index === 0}
-                isFirst={isFirstOnPage && index === 0}
-              />
-            </div>
-            <div className="post-text">
-              {hasAuthors ? (
-                <Byline post={post} />
-              ) : (
-                <time className="post-date" dateTime={post.createdAt}>
-                  {formatDate(post.createdAt)}
-                </time>
-              )}
-              <h2 className="post-title">
-                <Link href={`/posts/${post.id}`} prefetch={false} className="post-link">
-                  {previewTitle(post.text)}
-                </Link>
-              </h2>
-            </div>
-          </article>
-        </li>
-      ))}
-    </ul>
+    <MorePosts
+      key={storeKey}
+      storeKey={storeKey}
+      apiPath={apiPath}
+      pageHref={pageHref}
+      firstCursor={cursor}
+      firstCount={posts.length}
+      hasAuthors={hasAuthors}
+    >
+      {items}
+    </MorePosts>
   );
 }

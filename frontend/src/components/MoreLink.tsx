@@ -1,11 +1,24 @@
 import Link from "next/link";
+import type { MouseEvent } from "react";
 
-export function MoreLink({ href }: { href: string }) {
+type MoreLinkProps = {
+  href: string;
+  isLoading: boolean;
+  hasFailed: boolean;
+  onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
+};
+
+export function MoreLink({ href, isLoading, hasFailed, onClick }: MoreLinkProps) {
   return (
-    <p className="more">
-      <Link href={href} prefetch={false} className="button">
-        Показать ещё
+    <div className="more">
+      <Link href={href} prefetch={false} className="button" aria-disabled={isLoading || undefined} onClick={onClick}>
+        {isLoading ? "Загружаем" : "Показать ещё"}
       </Link>
-    </p>
+      {hasFailed && (
+        <p className="more-error" role="alert">
+          Не получилось загрузить посты. Попробуйте ещё раз.
+        </p>
+      )}
+    </div>
   );
 }

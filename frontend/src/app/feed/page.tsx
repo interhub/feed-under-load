@@ -2,10 +2,9 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { MoreLink } from "@/components/MoreLink";
 import { PostList } from "@/components/PostList";
 import { Scene } from "@/components/Scene";
-import { loadFeed } from "@/lib/backend";
+import { feedPath, loadFeed } from "@/lib/backend";
 import { readPageData } from "@/lib/pageData";
 import { SCENE_PHOTOS } from "@/lib/scenePhotos";
 import { SESSION_COOKIE_NAME } from "@/lib/session";
@@ -48,8 +47,7 @@ export default async function MyFeedPage({ searchParams }: FeedPageProps) {
   return (
     <section className="wrap page-start">
       <h1 className="title">{TITLE}</h1>
-      <PostList posts={items} isFirstOnPage />
-      {nextCursor && <MoreLink href={`/feed?cursor=${encodeURIComponent(nextCursor)}`} />}
+      <PostList posts={items} isFirstOnPage nextPage={{ cursor: nextCursor, apiPath: feedPath(), pageHref: "/feed" }} />
     </section>
   );
 }

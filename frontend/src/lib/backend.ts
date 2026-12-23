@@ -8,6 +8,8 @@ const BACKEND_TIMEOUT_MS = 1500;
 // with one more post. All three keep a page within 150 visible words
 const FEED_PAGE_SIZE = 6;
 export const HOME_PAGE_SIZE = 5;
+// Added under the home list, which already has its opening post
+export const HOME_MORE_SIZE = 6;
 export const AUTHOR_PAGE_SIZE = 6;
 export const HANDLE_PATTERN = /^[A-Za-z0-9_]{1,32}$/;
 const POST_ID_PATTERN = /^[1-9][0-9]{0,17}$/;
@@ -84,13 +86,27 @@ function pageQuery(limit: number, cursor?: string): URLSearchParams {
   return query;
 }
 
+export function feedPath(cursor?: string): string {
+  return `/api/feed?${pageQuery(FEED_PAGE_SIZE, cursor)}`;
+}
+
+export function latestPostsPath(limit: number, cursor?: string): string {
+  return `/api/posts?${pageQuery(limit, cursor)}`;
+}
+
+export function authorPostsPath(handle: string, cursor?: string): string {
+  const query = pageQuery(AUTHOR_PAGE_SIZE, cursor);
+  query.set("author", handle);
+  return `/api/posts?${query}`;
+}
+
 export function loadFeed(cursor?: string, session?: string): Promise<LoadResult<FeedPage>> {
-  return load(`/api/feed?${pageQuery(FEED_PAGE_SIZE, cursor)}`, parseFeed, session);
+  return load(feedPath(cursor), parseFeed, session);
 }
 
 /** The latest posts of all authors, public for guests and signed-in users alike. */
 export function loadLatestPosts(cursor?: string): Promise<LoadResult<FeedPage>> {
-  return load(`/api/posts?${pageQuery(HOME_PAGE_SIZE, cursor)}`, parseFeed);
+  return load(latestPostsPath(HOME_PAGE_SIZE, cursor), parseFeed);
 }
 
 /** The profile and one page of the author's posts; either failure fails the whole page. */
@@ -102,12 +118,10 @@ export async function loadProfilePage(
   if (!HANDLE_PATTERN.test(handle)) {
     return { kind: "not_found" };
   }
-  const query = pageQuery(AUTHOR_PAGE_SIZE, cursor);
-  query.set("author", handle);
   // Public like the home list, so no session is sent for the posts
   const [profile, posts] = await Promise.all([
     loadProfile(handle, session),
-    load(`/api/posts?${query}`, parseFeed),
+    load(authorPostsPath(handle, cursor), parseFeed),
   ]);
   if (profile.kind !== "ok") {
     return profile;

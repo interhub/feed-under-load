@@ -3,9 +3,8 @@ import { notFound } from "next/navigation";
 
 import { HomeEntry } from "@/components/HomeEntry";
 import { LeadPost } from "@/components/LeadPost";
-import { MoreLink } from "@/components/MoreLink";
 import { PostList } from "@/components/PostList";
-import { loadLatestPosts } from "@/lib/backend";
+import { HOME_MORE_SIZE, latestPostsPath, loadLatestPosts } from "@/lib/backend";
 import { readPageData } from "@/lib/pageData";
 
 type HomePageProps = {
@@ -36,8 +35,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         <HomeEntry isLoginRequired={login === "required"} />
       )}
       <section className="wrap" aria-label="Посты">
-        {olderPosts.length > 0 && <PostList posts={olderPosts} />}
-        {nextCursor && <MoreLink href={`/?cursor=${encodeURIComponent(nextCursor)}`} />}
+        {olderPosts.length > 0 && (
+          <PostList
+            posts={olderPosts}
+            nextPage={{ cursor: nextCursor, apiPath: latestPostsPath(HOME_MORE_SIZE), pageHref: "/" }}
+          />
+        )}
       </section>
     </>
   );
