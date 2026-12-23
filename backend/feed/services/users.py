@@ -10,6 +10,7 @@ from feed.services.errors import NotFoundError
 @dataclass(frozen=True)
 class Profile:
     user: User
+    followers_count: int
     is_following: bool
 
 
@@ -31,4 +32,9 @@ async def get_profile(session: AsyncSession, handle: str, viewer_id: int | None)
     is_following = viewer_id is not None and await follows.is_following_author(
         session, viewer_id, user.id
     )
-    return Profile(user=user, is_following=is_following)
+    # The stored counter trails the follows. Rows of an author outside pull mode are few enough
+    # to count on every read; a pull mode audience is not
+    followers_count = (
+        user.followers_count if user.pull_mode else await users.count_follow_rows(session, user.id)
+    )
+    return Profile(user=user, followers_count=followers_count, is_following=is_following)

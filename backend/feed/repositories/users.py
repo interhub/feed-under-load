@@ -1,9 +1,10 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import BigInteger, column, or_, select, update, values
+from sqlalchemy import BigInteger, column, func, or_, select, update, values
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from feed.models.follows import AuthorFollow
 from feed.models.users import User
 
 
@@ -22,6 +23,13 @@ async def get_by_id(session: AsyncSession, user_id: int) -> User | None:
 
 async def get_by_handle(session: AsyncSession, handle: str) -> User | None:
     return await session.scalar(select(User).where(User.handle == handle))
+
+
+async def count_follow_rows(session: AsyncSession, author_id: int) -> int:
+    statement = (
+        select(func.count()).select_from(AuthorFollow).where(AuthorFollow.author_id == author_id)
+    )
+    return await session.scalar(statement) or 0
 
 
 async def add_followers(

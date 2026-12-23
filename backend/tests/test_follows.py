@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from conftest import World, build_client, sign_in
 from fastapi import FastAPI
-from feed_helpers import relay_all
+from feed_helpers import follow, relay_all, set_followers_count
 from helpers import count_rows, read_events
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -264,3 +264,26 @@ async def test_follow_and_unfollow_answer_while_the_author_row_is_locked(
 
     assert (followed.status_code, unfollowed.status_code) == (204, 204)
     assert await _follow_event_balance(session_factory) == 0
+
+
+async def test_profile_counts_a_follow_and_an_unfollow_before_the_relay(
+    client: AsyncClient, world: World
+) -> None:
+    await sign_in(client, world.reader_id)
+
+    await follow(client, "author", world.author_id)
+    assert await _profile(client) == (1, True)
+
+    assert (await client.delete(f"/api/follows/author/{world.author_id}")).status_code == 204
+    assert await _profile(client) == (0, False)
+
+
+async def test_profile_of_a_pull_mode_author_shows_the_stored_counter(
+    client: AsyncClient, world: World, session_factory: Factory
+) -> None:
+    await set_followers_count(session_factory, world.author_id, 20_000)
+    await sign_in(client, world.reader_id)
+
+    await follow(client, "author", world.author_id)
+
+    assert await _profile(client) == (20_000, True)
