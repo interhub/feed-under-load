@@ -4,7 +4,7 @@
     "value": 1,
     "unit": "renders",
     "sample_size": 100,
-    "date": "2026-12-23T05:39:44+00:00",
+    "date": "2026-12-23T02:20:32+00:00",
     "error": null
   },
   {
@@ -12,119 +12,119 @@
     "value": 99.0,
     "unit": "%",
     "sample_size": 100,
-    "date": "2026-12-23T05:39:44+00:00",
+    "date": "2026-12-23T02:20:32+00:00",
     "error": null
   },
   {
     "metric": "cache: HIT while the page is being filled, p50",
-    "value": 556.0,
+    "value": 517.0,
     "unit": "ms",
     "sample_size": 99,
-    "date": "2026-12-23T05:39:44+00:00",
+    "date": "2026-12-23T02:20:32+00:00",
     "error": null
   },
   {
     "metric": "cache: HIT while the page is being filled, p95",
-    "value": 562.6,
+    "value": 518.8,
     "unit": "ms",
     "sample_size": 99,
-    "date": "2026-12-23T05:39:44+00:00",
+    "date": "2026-12-23T02:20:32+00:00",
     "error": null
   },
   {
     "metric": "cache: HIT of a warm page, p50",
-    "value": 117.7,
+    "value": 6.3,
     "unit": "ms",
     "sample_size": 100,
-    "date": "2026-12-23T05:39:44+00:00",
+    "date": "2026-12-23T02:20:32+00:00",
     "error": null
   },
   {
     "metric": "cache: HIT of a warm page, p95",
-    "value": 119.7,
+    "value": 7.0,
     "unit": "ms",
     "sample_size": 100,
-    "date": "2026-12-23T05:39:44+00:00",
+    "date": "2026-12-23T02:20:32+00:00",
     "error": null
   },
   {
     "metric": "slow comments: post page HTML, p50",
-    "value": 66.8,
+    "value": 7.7,
     "unit": "ms",
     "sample_size": 20,
-    "date": "2026-12-23T05:39:47+00:00",
+    "date": "2026-12-23T02:20:32+00:00",
     "error": null
   },
   {
     "metric": "slow comments: post page HTML, p95",
-    "value": 87.8,
+    "value": 9.4,
     "unit": "ms",
     "sample_size": 20,
-    "date": "2026-12-23T05:39:47+00:00",
+    "date": "2026-12-23T02:20:32+00:00",
     "error": null
   },
   {
     "metric": "slow comments: API unavailable, breaker closed, p50",
-    "value": 825.0,
+    "value": 816.5,
     "unit": "ms",
     "sample_size": 5,
-    "date": "2026-12-23T05:40:03+00:00",
+    "date": "2026-12-23T02:20:47+00:00",
     "error": null
   },
   {
     "metric": "slow comments: API unavailable, breaker closed, p95",
-    "value": 886.3,
+    "value": 819.4,
     "unit": "ms",
     "sample_size": 5,
-    "date": "2026-12-23T05:40:03+00:00",
+    "date": "2026-12-23T02:20:47+00:00",
     "error": null
   },
   {
     "metric": "slow comments: note visible in the browser, p50",
-    "value": 1554.4,
+    "value": 900.3,
     "unit": "ms",
     "sample_size": 5,
-    "date": "2026-12-23T05:40:46+00:00",
+    "date": "2026-12-23T02:21:05+00:00",
     "error": null
   },
   {
     "metric": "slow comments: note visible in the browser, p95",
-    "value": 1679.4,
+    "value": 924.5,
     "unit": "ms",
     "sample_size": 5,
-    "date": "2026-12-23T05:40:46+00:00",
+    "date": "2026-12-23T02:21:05+00:00",
     "error": null
   },
   {
     "metric": "slow comments: API unavailable, breaker open, p50",
-    "value": 4.2,
+    "value": 3.5,
     "unit": "ms",
     "sample_size": 10,
-    "date": "2026-12-23T05:40:57+00:00",
+    "date": "2026-12-23T02:21:09+00:00",
     "error": null
   },
   {
     "metric": "slow comments: API unavailable, breaker open, p95",
-    "value": 49.1,
+    "value": 4.3,
     "unit": "ms",
     "sample_size": 10,
-    "date": "2026-12-23T05:40:57+00:00",
+    "date": "2026-12-23T02:21:09+00:00",
     "error": null
   },
   {
     "metric": "early click: click to stored subscription, p50",
-    "value": 774.3,
+    "value": 88.0,
     "unit": "ms",
     "sample_size": 5,
-    "date": "2026-12-23T05:41:36+00:00",
+    "date": "2026-12-23T02:21:23+00:00",
     "error": null
   },
   {
     "metric": "early click: click to stored subscription, p95",
-    "value": 942.2,
+    "value": 94.1,
     "unit": "ms",
     "sample_size": 5,
-    "date": "2026-12-23T05:41:36+00:00",
+    "date": "2026-12-23T02:21:23+00:00",
     "error": null
   },
   {
@@ -132,47 +132,47 @@
     "value": 5,
     "unit": "runs",
     "sample_size": 5,
-    "date": "2026-12-23T05:41:36+00:00",
+    "date": "2026-12-23T02:21:23+00:00",
     "error": null
   },
   {
     "metric": "feed: GET /api/feed with a full feed, p50",
-    "value": 59.5,
+    "value": 6.2,
     "unit": "ms",
     "sample_size": 200,
-    "date": "2026-12-23T05:42:18+00:00",
+    "date": "2026-12-23T02:21:27+00:00",
     "error": null
   },
   {
     "metric": "feed: GET /api/feed with a full feed, p95",
-    "value": 66.7,
+    "value": 7.2,
     "unit": "ms",
     "sample_size": 200,
-    "date": "2026-12-23T05:42:18+00:00",
+    "date": "2026-12-23T02:21:27+00:00",
     "error": null
   },
   {
     "metric": "feed: Redis memory of one feed:{id}",
-    "value": 103128,
+    "value": 102360,
     "unit": "bytes",
     "sample_size": 1000,
-    "date": "2026-12-23T05:42:19+00:00",
+    "date": "2026-12-23T02:21:27+00:00",
     "error": null
   },
   {
     "metric": "feed: publish to visible in a follower feed, p50",
-    "value": 521.8,
+    "value": 504.3,
     "unit": "ms",
     "sample_size": 10,
-    "date": "2026-12-23T05:42:24+00:00",
+    "date": "2026-12-23T02:21:32+00:00",
     "error": null
   },
   {
     "metric": "feed: publish to visible in a follower feed, p95",
-    "value": 562.6,
+    "value": 519.7,
     "unit": "ms",
     "sample_size": 10,
-    "date": "2026-12-23T05:42:24+00:00",
+    "date": "2026-12-23T02:21:32+00:00",
     "error": null
   }
 ]
