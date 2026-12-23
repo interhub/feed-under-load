@@ -4,11 +4,11 @@ import type { FeedPage, LoadResult, Post, Profile, ProfilePageData } from "@/lib
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
 const BACKEND_TIMEOUT_MS = 1500;
-// Keeps the feed page within the 150 visible words
-const FEED_PAGE_SIZE = 7;
-// The home page also holds the login, so it lists fewer posts
+// Two large posts and then pairs, so a list has no empty corner; the home page opens
+// with one more post. All three keep a page within 150 visible words
+const FEED_PAGE_SIZE = 6;
 export const HOME_PAGE_SIZE = 5;
-export const AUTHOR_PAGE_SIZE = 5;
+export const AUTHOR_PAGE_SIZE = 6;
 export const HANDLE_PATTERN = /^[A-Za-z0-9_]{1,32}$/;
 const POST_ID_PATTERN = /^[1-9][0-9]{0,17}$/;
 

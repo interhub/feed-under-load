@@ -9,20 +9,24 @@
 На один адрес одна адаптивная разметка и одна копия в кэше nginx. Под экран подстраивают CSS и картинки: браузер выбирает файл нужной ширины по `srcset` и `sizes`. Фото поста в демо:
 
 ```html
-<img src="https://picsum.photos/seed/pond/640/480"
-     srcset="https://picsum.photos/seed/pond/360/270 360w,
-             https://picsum.photos/seed/pond/640/480 640w,
-             https://picsum.photos/seed/pond/960/720 960w"
-     sizes="(max-width: 42.5rem) calc(100vw - 2.5rem), 40rem"
-     width="640" height="480" alt="">
+<picture>
+  <source media="(max-width: 40rem)"
+          srcset="/photos/chef-fire-640.webp 1x, /photos/chef-fire-960.webp 1.5x">
+  <img src="/photos/chef-fire-640.webp"
+       srcset="/photos/chef-fire-160.webp 160w, /photos/chef-fire-320.webp 320w,
+               /photos/chef-fire-640.webp 640w, /photos/chef-fire-960.webp 960w,
+               /photos/chef-fire-1600.webp 1600w"
+       sizes="max(100vw, 132vh)" width="1600" height="1067"
+       loading="eager" fetchpriority="high" alt="">
+</picture>
 ```
 
-В списках постов то же фото стоит слева от текста и приходит маленьким файлом: 120, 240 или 360 пикселей в ширину.
+Первое фото страницы запрашивается сразу, остальные по мере прокрутки. Телефон получает файл не шире 960 пикселей даже на экране с тройной плотностью. Фото повара в этой ширине весит 102 КБ, а в 1600 пикселей 234 КБ. Маленькие фото в списках приходят файлами от 160 до 640 пикселей.
 
-Скрипты и стили Next.js лежат в `/_next/static/` с хешем в имени и приходят с `Cache-Control: public, max-age=31536000, immutable`. nginx кэширует их по адресу и берёт срок из этого заголовка. В продакшене их и картинки отдавал бы CDN с тем же сроком.
+Скрипты и стили Next.js лежат в `/_next/static/` с хешем в имени и приходят с `Cache-Control: public, max-age=31536000, immutable`. nginx кэширует их по адресу и берёт срок из этого заголовка. Фото из `/photos/` идут тем же путём со сроком 30 дней: `Cache-Control: public, max-age=2592000`. В продакшене всё это отдавал бы CDN.
 
 ```nginx
-location /_next/static/ {
+location ~ ^/(_next/static|photos)/ {
     rewrite ^ $uri break;
     proxy_pass http://frontend;
     proxy_cache assets;
@@ -121,7 +125,7 @@ proxy_set_header X-Device-Class $device_class;
 </script>
 ```
 
-Дальше три механизма. В демо есть первый и загрузка одной декоративной части через `dynamic()`, виртуализации списков в демо нет:
+Дальше три механизма. В демо есть первый и загрузка одной декоративной части через `dynamic()`: она медленно приближает первое фото и ставит движение на паузу, когда фото ушло с экрана. Виртуализации списков в демо нет:
 - Анимации переключает CSS: `html[data-tier="low"] * { animation: none !important; transition: none !important; }`. Скрипт для этого не нужен.
 - Тяжёлые части (плеер с эффектами, анимированные реакции, карусель) грузятся через `dynamic()` только при `high`. Код такой части лежит в отдельном файле и скачивается, только когда часть отрисована ([Next.js, Lazy Loading](https://nextjs.org/docs/app/guides/lazy-loading)). Слабое устройство получает обычный `<video>` с обложкой.
 - Списки: сервер отдаёт первые 10 элементов всем. После гидратации на `low` список переходит на виртуализацию и держит в DOM только видимые элементы. На `high` догружаются остальные элементы обычным списком.

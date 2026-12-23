@@ -2,20 +2,22 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Decoration } from "@/components/Decoration";
+import { FONT_CLASSES } from "@/app/fonts";
+import { StrongDeviceParts } from "@/components/StrongDeviceParts";
 import { TIER_SCRIPT } from "@/lib/tierScript";
 
 import "./globals.css";
+import "./motion.css";
 
 export const metadata: Metadata = {
-  title: "Пруд: лента под нагрузкой",
-  description: "Демо ленты подписок на FastAPI и Next.js",
+  title: "После семи: лента под нагрузкой",
+  description: "Вечерняя лента о городе, музыке и ремесле. Демо подписок на FastAPI и Next.js",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#F7F0E4",
+  themeColor: "#0c0e0a",
 };
 
 type RootLayoutProps = {
@@ -24,23 +26,35 @@ type RootLayoutProps = {
 
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
-    <html lang="ru" suppressHydrationWarning>
+    <html lang="ru" className={FONT_CLASSES} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: TIER_SCRIPT }} />
       </head>
       <body>
         <header className="masthead">
-          <Link href="/" prefetch={false} className="brand">
-            Пруд
-          </Link>
-          <nav>
-            <Link href="/feed" prefetch={false}>
-              Моя лента
+          <div className="wrap">
+            <Link href="/" prefetch={false} className="brand">
+              После семи
             </Link>
-          </nav>
+            <nav>
+              <Link href="/feed" prefetch={false} className="link">
+                Моя лента
+              </Link>
+            </nav>
+          </div>
         </header>
         <main>{children}</main>
-        <Decoration />
+        <footer className="footer">
+          <div className="wrap">
+            <a href="https://github.com/interhub/feed-under-load" className="link">
+              Исходный код
+            </a>
+            <a href="https://www.pexels.com" className="link">
+              Фото: Pexels
+            </a>
+          </div>
+        </footer>
+        <StrongDeviceParts />
       </body>
     </html>
   );

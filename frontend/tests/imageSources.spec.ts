@@ -1,88 +1,93 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import { expect, test } from "@playwright/test";
-import { postMediaSources, postThumbSources } from "@/lib/imageSources";
+
+import { avatarSources, photoSources } from "@/lib/imageSources";
+import { PHOTO_FOCUS } from "@/lib/photoFocus";
 
 // Pure function checks: no page and no running stack are needed
-const PICSUM = "https://picsum.photos";
+const file = (name: string, width: number) => `/photos/${name}-${width}.webp`;
+const srcSet = (name: string, widths: number[]) => widths.map((width) => `${file(name, width)} ${width}w`).join(", ");
 
-const picsumSources = (base: string, search = "") => ({
-  src: `${base}/640/480${search}`,
-  srcSet: `${base}/360/270${search} 360w, ${base}/640/480${search} 640w, ${base}/960/720${search} 960w`,
-  width: 640,
-  height: 480,
-});
+const REJECTED = [
+  "",
+  "   ",
+  "not an address",
+  "javascript:alert(1)",
+  "data:image/png;base64,AAAA",
+  "ftp://example.com/x.webp",
+  "/photos/../x-640.webp",
+  "/photos/A-640.webp",
+  "/photos/x-700.webp",
+  "/photos/x-640.webp?a=1",
+  "//host/x.webp",
+];
 
-const shownAsIs = (href: string) => ({ src: href, width: 640, height: 480 });
-
-test("a very tall picsum address gets a 4:3 frame", () => {
-  expect(postMediaSources(`${PICSUM}/1/99999`)).toEqual(picsumSources(PICSUM));
-});
-
-test("a very wide picsum address gets a 4:3 frame without zero heights", () => {
-  expect(postMediaSources(`${PICSUM}/99999/1`)).toEqual(picsumSources(PICSUM));
-});
-
-test("picsum ratios at the 1:2 and 2:1 bounds are kept", () => {
-  expect(postMediaSources(`${PICSUM}/800/400`)).toMatchObject({ src: `${PICSUM}/640/320`, height: 320 });
-  expect(postMediaSources(`${PICSUM}/400/800`)).toMatchObject({ src: `${PICSUM}/640/1280`, height: 1280 });
-});
-
-test("picsum ratios just past the bounds become 4:3", () => {
-  expect(postMediaSources(`${PICSUM}/801/400`)).toEqual(picsumSources(PICSUM));
-  expect(postMediaSources(`${PICSUM}/400/801`)).toEqual(picsumSources(PICSUM));
-});
-
-test("every picsum frame has positive sides and a bounded ratio", () => {
-  const sides = [1, 2, 3, 7, 99, 640, 99999];
-  for (const width of sides) {
-    for (const height of sides) {
-      const sources = postMediaSources(`${PICSUM}/${width}/${height}`);
-      const label = `${width}/${height}`;
-      expect(sources, label).not.toBeNull();
-      expect(sources?.width, label).toBe(640);
-      expect(sources?.height, label).toBeGreaterThanOrEqual(320);
-      expect(sources?.height, label).toBeLessThanOrEqual(1280);
-      expect(sources?.srcSet, label).not.toMatch(/\/0(\/|\?| |$)/);
-    }
+test("an own photo lists every width up to the stored one", () => {
+  const phoneSrcSet = "/photos/rain-street-640.webp 1x, /photos/rain-street-960.webp 1.5x";
+  const rows = [
+    { stored: 1600, widths: [160, 320, 640, 960, 1600], src: 640, height: 1067, phoneSrcSet },
+    { stored: 960, widths: [160, 320, 640, 960], src: 640, height: 640, phoneSrcSet },
+    { stored: 640, widths: [160, 320, 640], src: 640, height: 427 },
+    { stored: 320, widths: [160, 320], src: 320, height: 213 },
+    { stored: 160, widths: [160], src: 160, height: 107 },
+  ];
+  for (const { stored, widths, src, height, ...phone } of rows) {
+    const expected = {
+      src: file("rain-street", src),
+      srcSet: srcSet("rain-street", widths),
+      width: stored,
+      height,
+      position: "78% 62%",
+      ...phone,
+    };
+    expect(photoSources(file("rain-street", stored)), String(stored)).toStrictEqual(expected);
+    expect(photoSources(file("rain-street", stored)), "repeated call").toStrictEqual(expected);
   }
 });
 
-test("a normal picsum address keeps 640x480 and three widths", () => {
-  expect(postMediaSources(`${PICSUM}/800/600`)).toEqual(picsumSources(PICSUM));
-});
-
-test("a seeded picsum address keeps its seed and query", () => {
-  expect(postMediaSources(`${PICSUM}/seed/x/800/600`)).toEqual(picsumSources(`${PICSUM}/seed/x`));
-  expect(postMediaSources(`${PICSUM}/seed/a/800/600?grayscale`)).toEqual(
-    picsumSources(`${PICSUM}/seed/a`, "?grayscale"),
-  );
-});
-
-test("zero, non-numeric and huge picsum sizes are shown as they are", () => {
-  for (const path of ["/0/0", "/abc/def", "/800/abc", "/1e9/1", "/1/1e9", "/100000/1", "/-1/600"]) {
-    const href = `${PICSUM}${path}`;
-    expect(postMediaSources(href), path).toEqual(shownAsIs(href));
-  }
-});
-
-test("other http addresses are shown as they are and other schemes are not shown", () => {
-  expect(postMediaSources("https://example.com/photo.jpg")).toEqual(shownAsIs("https://example.com/photo.jpg"));
-  expect(postMediaSources("javascript:alert(1)")).toBeNull();
-});
-
-test("a list photo asks picsum for small 4:3 files whatever the stored size", () => {
-  const base = `${PICSUM}/seed/x`;
-  for (const size of ["800/600", "400/801"]) {
-    expect(postThumbSources(`${base}/${size}`), size).toEqual({
-      src: `${base}/120/90`,
-      srcSet: `${base}/120/90 120w, ${base}/240/180 240w, ${base}/360/270 360w`,
-      width: 120,
-      height: 90,
+test("a photo without a focus point has no position", () => {
+  for (const name of ["x-1", "constructor"]) {
+    expect(photoSources(file(name, 320)), name).toStrictEqual({
+      src: file(name, 320),
+      srcSet: srcSet(name, [160, 320]),
+      width: 320,
+      height: 213,
     });
   }
-  expect(postThumbSources("https://example.com/photo.jpg")).toEqual({
-    src: "https://example.com/photo.jpg",
-    width: 120,
-    height: 90,
+});
+
+test("another http address is shown as it is and anything else is not shown", () => {
+  for (const href of ["https://example.com/photo.jpg", "http://example.com/photos/x-640.webp"]) {
+    expect(photoSources(href), href).toStrictEqual({ src: href, width: 1200, height: 800 });
+  }
+  for (const value of REJECTED) {
+    expect(photoSources(value), value).toBeNull();
+  }
+});
+
+test("an avatar is a 160 square with a double file when one is stored", () => {
+  const src = "/photos/avatar-facade-160.webp";
+  expect(avatarSources("/photos/avatar-facade-320.webp")).toStrictEqual({
+    src,
+    srcSet: `${src} 1x, /photos/avatar-facade-320.webp 2x`,
+    width: 160,
+    height: 160,
   });
-  expect(postThumbSources("javascript:alert(1)")).toBeNull();
+  expect(avatarSources(src)).toStrictEqual({ src, width: 160, height: 160 });
+  const href = "https://example.com/a.jpg";
+  expect(avatarSources(href)).toStrictEqual({ src: href, width: 160, height: 160 });
+  for (const value of REJECTED) {
+    expect(avatarSources(value), value).toBeNull();
+  }
+});
+
+test("every focus point belongs to a stored photo", () => {
+  expect(Object.keys(PHOTO_FOCUS)).toHaveLength(46);
+  expect(PHOTO_FOCUS["rain-street"]).toBe("78% 62%");
+  for (const [name, position] of Object.entries(PHOTO_FOCUS)) {
+    expect(position, name).toMatch(/^\d{1,3}% \d{1,3}%$/);
+    expect(existsSync(join(__dirname, "../public", file(name, 640))), name).toBe(true);
+  }
 });

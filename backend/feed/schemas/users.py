@@ -12,5 +12,6 @@ class AuthorResponse(BaseModel):
 
 class UserResponse(AuthorResponse):
     bio: str
+    cover_url: str | None
     followers_count: int
     is_following: bool

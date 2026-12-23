@@ -27,7 +27,7 @@ for (const [name, down, up] of [
       compose([down, "backend"]);
       try {
         await page.getByRole("button", { name: "Анна" }).click();
-        await expect(page.getByRole("heading", { name: "Пруд замутился" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Сервер не ответил" })).toBeVisible();
       } finally {
         compose([up, "backend"]);
         // A paused container stays "unhealthy" until its next check, and "up --wait" fails on that

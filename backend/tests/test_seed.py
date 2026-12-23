@@ -1,9 +1,12 @@
 import asyncio
+from datetime import timedelta
+from itertools import pairwise
 
 from conftest import build_client, sign_in
 from fastapi import FastAPI
 from feed_helpers import relay_all
 from helpers import count_rows, read_events
+from httpx import AsyncClient
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -29,7 +32,7 @@ async def test_seed_on_startup_runs_once(
             await session.scalars(select(User.handle).where(User.pull_mode.is_(True)))
         )
     assert await count_rows(session_factory, User) == 9
-    assert await count_rows(session_factory, Category) == 4
+    assert await count_rows(session_factory, Category) == 5
     assert await count_rows(session_factory, Post) == 40
     assert len(big_authors) == 1
     assert pull_mode_handles == [BIG_AUTHOR_HANDLE]
@@ -39,6 +42,47 @@ async def test_seed_is_off_by_default(
     app: FastAPI, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
     assert await count_rows(session_factory, User) == 0
+
+
+async def test_seed_posts_have_own_photos_and_two_line_texts(
+    app: FastAPI, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    await seed_demo_data(session_factory)
+
+    async with session_factory() as session:
+        newest_first = list(
+            await session.execute(
+                select(User.handle, Post.media_url, Post.text, Post.created_at)
+                .join(User, User.id == Post.author_id)
+                .order_by(Post.created_at.desc())
+            )
+        )
+    media_urls = [media_url for _, media_url, _, _ in newest_first]
+    assert len({url.rsplit("-", 1)[0] for url in media_urls}) == 40
+    assert newest_first[0][0] == "hot_kitchen"
+    assert media_urls[0] == "/photos/chef-fire-1600.webp"
+    assert all(url.endswith("-1600.webp") for url in media_urls)
+    assert all(len(text.split("\n")) == 2 for _, _, text, _ in newest_first)
+    dates = [created_at for _, _, _, created_at in newest_first]
+    assert {newer - older for newer, older in pairwise(dates)} == {timedelta(minutes=37)}
+    assert newest_first[-1][2] == (
+        "Вечерний аэропорт: все летят, и никто не спешит.\n"
+        "Табло обновляется, кофе остывает, до посадки полтора часа."
+    )
+
+
+async def test_profile_returns_the_cover_of_an_author_and_null_without_one(
+    app: FastAPI, client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    await seed_demo_data(session_factory)
+
+    author = (await client.get("/api/users/night_city")).json()
+    reader = (await client.get("/api/users/anna")).json()
+
+    assert author["avatar_url"] == "/photos/avatar-night-city-320.webp"
+    assert author["cover_url"] == "/photos/cover-night-city-1600.webp"
+    assert reader["avatar_url"] == ""
+    assert reader["cover_url"] is None
 
 
 async def _read_follows(
@@ -67,9 +111,9 @@ async def _read_follows(
 
 
 EXPECTED_FOLLOWS = {
-    "anna": (["mops_official", "paper_trails", "slow_kitchen"], ["travel"]),
-    "boris": (["duck_walks", "mops_official", "morning_run"], ["nature"]),
-    "vera": (["duck_walks", "green_window", "mops_official", "paper_trails"], ["hobby"]),
+    "anna": (["far_light", "hot_kitchen", "night_city"], ["travel"]),
+    "boris": (["in_motion", "night_city", "rehearsal"], ["city"]),
+    "vera": (["facade", "far_light", "night_city", "rehearsal"], ["stage"]),
 }
 
 
@@ -91,9 +135,9 @@ async def test_seed_follows_authors_and_a_category_through_the_service(
 
     counts = await _read_followers_counts(session_factory)
     assert await _read_follows(session_factory) == EXPECTED_FOLLOWS
-    assert counts["mops_official"] == 15_003
-    assert counts["duck_walks"] == 2
-    assert counts["slow_kitchen"] == 1
+    assert counts["night_city"] == 15_003
+    assert counts["rehearsal"] == 2
+    assert counts["hot_kitchen"] == 1
     assert await _follow_event_count(session_factory) == 13
     async with build_client(app) as demo:
         await sign_in(demo, 1)
@@ -117,6 +161,20 @@ async def test_seeded_database_without_follows_gets_them(
     assert await count_rows(session_factory, Post) == 40
 
 
+async def test_database_with_other_demo_authors_starts_without_changes(
+    app: FastAPI, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    async with session_factory() as session, session.begin():
+        session.add(User(handle="anna", name="Анна", bio="", avatar_url=""))
+        session.add(User(handle="old_author", name="Старый автор", bio="", avatar_url=""))
+
+    await seed_demo_data(session_factory)
+
+    assert await count_rows(session_factory, User) == 2
+    assert await count_rows(session_factory, Post) == 0
+    assert await count_rows(session_factory, AuthorFollow) == 0
+
+
 async def test_rerun_and_parallel_runs_add_no_follows(
     app: FastAPI, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
@@ -128,7 +186,7 @@ async def test_rerun_and_parallel_runs_add_no_follows(
     await relay_all(app)
 
     assert await _read_followers_counts(session_factory) == counts
-    assert counts["mops_official"] == 15_003
+    assert counts["night_city"] == 15_003
     assert await count_rows(session_factory, AuthorFollow) == 10
     assert await count_rows(session_factory, CategoryFollow) == 3
     assert await _follow_event_count(session_factory) == 13

@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
-import { AuthorPosts } from "@/components/AuthorPosts";
+import { MoreLink } from "@/components/MoreLink";
+import { PostList } from "@/components/PostList";
 import { ProfileCard } from "@/components/ProfileCard";
 import { loadProfilePage } from "@/lib/backend";
 import { readPageData } from "@/lib/pageData";
@@ -29,7 +30,16 @@ export default async function ProfilePage({ params, searchParams }: ProfilePageP
         isOwnProfile={readSessionUserId(session) === profile.id}
         hasSubscribeFailed={subscribe === "failed"}
       />
-      <AuthorPosts handle={profile.handle} posts={posts} />
+      <section className="wrap" aria-label="Посты автора">
+        {posts.items.length > 0 ? (
+          <PostList posts={posts.items} hasAuthors={false} />
+        ) : (
+          <p className="note">Пока ни одного поста.</p>
+        )}
+        {posts.nextCursor && (
+          <MoreLink href={`/u/${profile.handle}?cursor=${encodeURIComponent(posts.nextCursor)}`} />
+        )}
+      </section>
     </>
   );
 }

@@ -22,6 +22,7 @@ async def read_user(
     return UserResponse(
         **author.model_dump(),
         bio=profile.user.bio,
+        cover_url=profile.user.cover_url,
         followers_count=profile.followers_count,
         is_following=profile.is_following,
     )

@@ -17,9 +17,8 @@ export default async function PostPage({ params }: PostPageProps) {
   }
 
   return (
-    <>
-      <PostArticle post={result.data} />
+    <PostArticle post={result.data}>
       <Comments postId={result.data.id} />
-    </>
+    </PostArticle>
   );
 }

@@ -2,6 +2,7 @@ export type Author = {
   id: number;
   handle: string;
   name: string;
+  avatarUrl: string;
 };
 
 export type Post = {
@@ -17,6 +18,7 @@ export type Profile = Author & {
   bio: string;
   followersCount: number;
   isFollowing: boolean;
+  coverUrl: string | null;
 };
 
 export type FeedPage = {

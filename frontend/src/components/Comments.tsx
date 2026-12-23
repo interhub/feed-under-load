@@ -1,9 +1,10 @@
 "use client";
 
-import { Illustration } from "@/components/Illustration";
+import { Avatar } from "@/components/Avatar";
 import { useComments } from "@/hooks/useComments";
 
 const VISIBLE_COMMENTS = 3;
+const SKELETON_ROWS = Array.from({ length: VISIBLE_COMMENTS }, (_, index) => index);
 
 export function Comments({ postId }: { postId: number }) {
   const { state, retry } = useComments(postId);
@@ -11,11 +12,16 @@ export function Comments({ postId }: { postId: number }) {
   return (
     <section className="comments" aria-live="polite" data-testid="comments">
       <h2>Комментарии</h2>
-      {state.status === "loading" && <div className="skeleton" />}
+      {state.status === "loading" && (
+        <div className="skeleton" aria-hidden="true">
+          {SKELETON_ROWS.map((row) => (
+            <span key={row} />
+          ))}
+        </div>
+      )}
       {state.status === "unavailable" && (
         <div className="comments-later">
-          <Illustration name="comments" width={160} height={120} />
-          <p className="note">Комментарии загрузим позже.</p>
+          <p>Комментарии загрузим позже.</p>
           <button type="button" className="button button-quiet" onClick={retry}>
             Повторить
           </button>
@@ -26,8 +32,11 @@ export function Comments({ postId }: { postId: number }) {
         <ul className="comment-list">
           {state.items.slice(0, VISIBLE_COMMENTS).map((comment) => (
             <li key={comment.id}>
-              <strong>{comment.authorName}</strong>
-              <p>{comment.text}</p>
+              <Avatar name={comment.authorName} />
+              <div>
+                <strong>{comment.authorName}</strong>
+                <p>{comment.text}</p>
+              </div>
             </li>
           ))}
         </ul>

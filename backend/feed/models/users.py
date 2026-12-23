@@ -12,6 +12,7 @@ class User(CreatedAtMixin, Base):
     name: Mapped[str]
     bio: Mapped[str]
     avatar_url: Mapped[str]
+    cover_url: Mapped[str | None]
     followers_count: Mapped[int] = mapped_column(server_default=text("0"))
     # Set once the audience passes the big author threshold and never cleared, so that
     # an author hovering around the threshold does not switch the way posts reach readers

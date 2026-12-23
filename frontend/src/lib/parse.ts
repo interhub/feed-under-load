@@ -32,7 +32,12 @@ function asNumber(value: unknown): number {
 
 function parseAuthor(value: unknown): Author {
   const fields = asFields(value);
-  return { id: asNumber(fields.id), handle: asText(fields.handle), name: asText(fields.name) };
+  return {
+    id: asNumber(fields.id),
+    handle: asText(fields.handle),
+    name: asText(fields.name),
+    avatarUrl: asText(fields.avatar_url),
+  };
 }
 
 export function parsePost(value: unknown): Post {
@@ -57,6 +62,7 @@ export function parseProfile(value: unknown): Profile {
     bio: asText(fields.bio),
     followersCount: asNumber(fields.followers_count),
     isFollowing: fields.is_following,
+    coverUrl: fields.cover_url === null ? null : asText(fields.cover_url),
   };
 }
 

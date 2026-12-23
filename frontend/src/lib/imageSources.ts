@@ -1,93 +1,36 @@
+import { PHOTO_FOCUS } from "@/lib/photoFocus";
+
 export type ImageSources = {
   src: string;
   srcSet?: string;
+  phoneSrcSet?: string;
   width: number;
   height: number;
+  position?: string;
 };
 
-// Post photos are drawn at most 40rem wide inside the 1.25rem page padding
-export const POST_MEDIA_SIZES = "(max-width: 42.5rem) calc(100vw - 2.5rem), 40rem";
-const POST_MEDIA_WIDTHS = [360, 640, 960] as const;
-const POST_MEDIA_DEFAULT_WIDTH = 640;
-const POST_MEDIA_FALLBACK_HEIGHT = 480;
-// Height to width ratios a post photo may keep: from 1:2 (wide) to 2:1 (tall)
-const POST_MEDIA_MIN_RATIO = 0.5;
-const POST_MEDIA_MAX_RATIO = 2;
+// Own photos are `/photos/<name>-<width>.webp`; every listed width up to the stored one exists
+const PHOTO_WIDTHS = [160, 320, 640, 960, 1600] as const;
+const OWN_PHOTO_PATTERN = new RegExp(`^/photos/([a-z0-9-]+)-(${PHOTO_WIDTHS.join("|")})\\.webp$`);
+const PHOTO_DEFAULT_WIDTH = 640;
+// A phone gets a lighter file than its pixel density asks for, up to this width
+const PHONE_MAX_WIDTH = 960;
+// Height to width ratio of every own photo
+const PHOTO_RATIO = 2 / 3;
+const EXTERNAL_PHOTO_WIDTH = 1200;
+const EXTERNAL_PHOTO_HEIGHT = 800;
+const AVATAR_WIDTH = 160;
+const AVATAR_DOUBLE_WIDTH = 320;
 
-// The small photo beside a post in a list, always drawn 4:3
-export const POST_THUMB_SIZES = "(max-width: 40rem) 5.5rem, 7.5rem";
-const POST_THUMB_WIDTHS = [120, 240, 360] as const;
-const POST_THUMB_WIDTH = 120;
-const POST_THUMB_HEIGHT = 90;
+type OwnPhoto = { name: string; width: number };
 
-// Both side paddings of the page, 1.25rem each
-const PAGE_PADDING_PX = 40;
-
-const PICSUM_HOST = "picsum.photos";
-const PICSUM_SIZE_PATTERN = /^[1-9][0-9]{0,4}$/;
-
-/**
- * Illustration files are `/illustrations/<name>-<width>.webp` at half, single and
- * double the drawn width, for example `hero-220.webp`, `hero-440.webp`, `hero-880.webp`.
- */
-export function illustrationSources(name: string, width: number, height: number): ImageSources {
-  const widths = [Math.round(width / 2), width, width * 2];
-  return {
-    src: `/illustrations/${name}-${width}.webp`,
-    srcSet: widths.map((candidate) => `/illustrations/${name}-${candidate}.webp ${candidate}w`).join(", "),
-    width,
-    height,
-  };
+function readOwnPhoto(value: string): OwnPhoto | null {
+  const [, name, width] = OWN_PHOTO_PATTERN.exec(value) ?? [];
+  return name && width ? { name, width: Number(width) } : null;
 }
 
-/** A drawing never grows past its own width and fills the page width below it. */
-export function illustrationSizes(width: number): string {
-  return `(max-width: ${width + PAGE_PADDING_PX}px) calc(100vw - 2.5rem), ${width}px`;
-}
-
-type PicsumAddress = {
-  prefix: string[];
-  width: number;
-  height: number;
-  search: string;
-};
-
-/** Reads `/seed/<seed>/<w>/<h>`, `/id/<id>/<w>/<h>`, `/<w>/<h>` and `/<size>` addresses. */
-function readPicsumAddress(url: URL): PicsumAddress | null {
-  if (url.hostname !== PICSUM_HOST || url.username || url.password || url.port) {
-    return null;
-  }
-  const segments = url.pathname.split("/").filter(Boolean);
-  const hasPrefix = segments[0] === "seed" || segments[0] === "id";
-  const prefix = hasPrefix ? segments.slice(0, 2) : [];
-  const sizes = segments.slice(prefix.length);
-  if ((hasPrefix && prefix.length !== 2) || sizes.length < 1 || sizes.length > 2) {
-    return null;
-  }
-  if (!sizes.every((size) => PICSUM_SIZE_PATTERN.test(size))) {
-    return null;
-  }
-  const width = Number(sizes[0]);
-  const height = Number(sizes[1] ?? sizes[0]);
-  return { prefix, width, height, search: url.search };
-}
-
-function picsumSources(
-  { prefix, search }: PicsumAddress,
-  widths: readonly number[],
-  defaultWidth: number,
-  ratio: number,
-): ImageSources {
-  const heightFor = (width: number) => Math.round(width * ratio);
-  // The URL parser already left the path segments percent-encoded
-  const path = prefix.map((segment) => `${segment}/`).join("");
-  const address = (width: number) => `https://${PICSUM_HOST}/${path}${width}/${heightFor(width)}${search}`;
-  return {
-    src: address(defaultWidth),
-    srcSet: widths.map((width) => `${address(width)} ${width}w`).join(", "),
-    width: defaultWidth,
-    height: heightFor(defaultWidth),
-  };
+function photoFile(name: string, width: number): string {
+  return `/photos/${name}-${width}.webp`;
 }
 
 function readHttpUrl(value: string): URL | null {
@@ -99,42 +42,45 @@ function readHttpUrl(value: string): URL | null {
   }
 }
 
-/**
- * Picsum photos get one address per width, keeping the aspect ratio of the stored
- * address when it lies between 1:2 and 2:1 and using 4:3 otherwise. Any other
- * http(s) address is shown as it is; anything else is not shown.
- */
-export function postMediaSources(mediaUrl: string): ImageSources | null {
-  const url = readHttpUrl(mediaUrl.trim());
-  if (!url) {
-    return null;
+/** An own photo gets one file per width; any other http(s) address is shown as it is. */
+export function photoSources(url: string): ImageSources | null {
+  const address = url.trim();
+  const photo = readOwnPhoto(address);
+  if (!photo) {
+    const external = readHttpUrl(address);
+    return external && { src: external.href, width: EXTERNAL_PHOTO_WIDTH, height: EXTERNAL_PHOTO_HEIGHT };
   }
-  const picsum = readPicsumAddress(url);
-  if (!picsum) {
-    return {
-      src: url.href,
-      width: POST_MEDIA_DEFAULT_WIDTH,
-      height: POST_MEDIA_FALLBACK_HEIGHT,
-    };
+  const { name, width } = photo;
+  const sources: ImageSources = {
+    src: photoFile(name, Math.min(width, PHOTO_DEFAULT_WIDTH)),
+    srcSet: PHOTO_WIDTHS.filter((candidate) => candidate <= width)
+      .map((candidate) => `${photoFile(name, candidate)} ${candidate}w`)
+      .join(", "),
+    width,
+    height: Math.round(width * PHOTO_RATIO),
+  };
+  if (width >= PHONE_MAX_WIDTH) {
+    sources.phoneSrcSet = `${photoFile(name, PHOTO_DEFAULT_WIDTH)} 1x, ${photoFile(name, PHONE_MAX_WIDTH)} 1.5x`;
   }
-  // An extreme stored ratio would stretch or flatten the frame, so it becomes 4:3
-  const storedRatio = picsum.height / picsum.width;
-  const ratio =
-    storedRatio >= POST_MEDIA_MIN_RATIO && storedRatio <= POST_MEDIA_MAX_RATIO
-      ? storedRatio
-      : POST_MEDIA_FALLBACK_HEIGHT / POST_MEDIA_DEFAULT_WIDTH;
-  return picsumSources(picsum, POST_MEDIA_WIDTHS, POST_MEDIA_DEFAULT_WIDTH, ratio);
+  // A name such as "constructor" must not read an inherited property
+  if (Object.prototype.hasOwnProperty.call(PHOTO_FOCUS, name)) {
+    sources.position = PHOTO_FOCUS[name];
+  }
+  return sources;
 }
 
-/** The same photo for a list: small picsum files cut to 4:3, any other http(s) address as it is. */
-export function postThumbSources(mediaUrl: string): ImageSources | null {
-  const url = readHttpUrl(mediaUrl.trim());
-  if (!url) {
-    return null;
+/** A square author photo; an own one has a second file for dense screens when it is wide enough. */
+export function avatarSources(url: string): ImageSources | null {
+  const address = url.trim();
+  const size = { width: AVATAR_WIDTH, height: AVATAR_WIDTH };
+  const photo = readOwnPhoto(address);
+  if (!photo) {
+    const external = readHttpUrl(address);
+    return external && { src: external.href, ...size };
   }
-  const picsum = readPicsumAddress(url);
-  if (!picsum) {
-    return { src: url.href, width: POST_THUMB_WIDTH, height: POST_THUMB_HEIGHT };
+  const src = photoFile(photo.name, AVATAR_WIDTH);
+  if (photo.width < AVATAR_DOUBLE_WIDTH) {
+    return { src, ...size };
   }
-  return picsumSources(picsum, POST_THUMB_WIDTHS, POST_THUMB_WIDTH, POST_THUMB_HEIGHT / POST_THUMB_WIDTH);
+  return { src, srcSet: `${src} 1x, ${photoFile(photo.name, AVATAR_DOUBLE_WIDTH)} 2x`, ...size };
 }
