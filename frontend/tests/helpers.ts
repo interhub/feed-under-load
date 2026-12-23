@@ -20,6 +20,23 @@ export function queryDatabase(sql: string): string {
   return compose(["exec", "-T", "postgres", "psql", "-U", "feed", "-d", "feed", "-tAc", sql]).trim();
 }
 
+export type DeviceSignals = { cores: number; memory?: number; saveData: boolean };
+
+export const STRONG_DEVICE: DeviceSignals = { cores: 8, memory: 8, saveData: false };
+
+export async function emulateDevice(context: BrowserContext, signals: DeviceSignals): Promise<void> {
+  await context.addInitScript(({ cores, memory, saveData }) => {
+    Object.defineProperty(navigator, "hardwareConcurrency", { get: () => cores });
+    Object.defineProperty(navigator, "deviceMemory", { get: () => memory });
+    Object.defineProperty(navigator, "connection", { get: () => ({ saveData }) });
+  }, signals);
+}
+
+export async function countVisibleWords(page: Page): Promise<number> {
+  const text = await page.locator("body").innerText();
+  return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+}
+
 export async function logIn(page: Page, name: string): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name }).click();

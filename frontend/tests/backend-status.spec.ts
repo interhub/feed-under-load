@@ -6,10 +6,17 @@ import { expect, test } from "@playwright/test";
 // Answers every request with the status set by the test; null holds the request open
 let answerStatus: number | null = 200;
 let server: Server;
+// Lets the profile answer while the posts fail
+let isProfileHealthy = false;
 
 test.beforeAll(async () => {
   server = createServer((request, response) => {
     if (answerStatus === null) {
+      return;
+    }
+    if (isProfileHealthy && request.url?.startsWith("/api/users/")) {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(PROFILE));
       return;
     }
     response.writeHead(answerStatus, { "content-type": "application/json" });
@@ -24,6 +31,15 @@ test.afterAll(() => {
   server.close();
 });
 
+const PROFILE = {
+  id: 1,
+  handle: "stub",
+  name: "Stub",
+  bio: "",
+  followers_count: 0,
+  is_following: false,
+};
+
 const CASES: [number, string][] = [
   [400, "not_found"],
   [403, "not_found"],
@@ -34,6 +50,19 @@ const CASES: [number, string][] = [
   [502, "unavailable"],
   [503, "unavailable"],
 ];
+
+test("failed author posts fail the profile page", async () => {
+  const { loadProfilePage } = await import("@/lib/backend");
+  isProfileHealthy = true;
+  try {
+    for (const [status, kind] of [[404, "not_found"], [500, "unavailable"]] as const) {
+      answerStatus = status;
+      expect((await loadProfilePage("stub")).kind, `posts ${status}`).toBe(kind);
+    }
+  } finally {
+    isProfileHealthy = false;
+  }
+});
 
 test("4xx is a missing page, 5xx, a hung and a refused backend are unavailable", async () => {
   test.setTimeout(20_000);

@@ -254,6 +254,13 @@ section > .button,
   stroke: var(--ink);
 }
 
+/* Without wide side margins the yellow circle would sit on the text column */
+@media (max-width: 72rem) {
+  .ripples {
+    display: none;
+  }
+}
+
 @keyframes ripple {
   to {
     transform: scale(1.08);

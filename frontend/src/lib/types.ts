@@ -24,6 +24,11 @@ export type FeedPage = {
   nextCursor: string | null;
 };
 
+export type ProfilePageData = {
+  profile: Profile;
+  posts: FeedPage;
+};
+
 export type Comment = {
   id: number;
   authorName: string;

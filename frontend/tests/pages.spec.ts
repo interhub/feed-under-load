@@ -1,13 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { HOME_PAGE_SIZE } from "@/lib/backend";
 
-import { AUTHOR_HANDLE, logIn, prepareSubscriber } from "./helpers";
-
-async function countVisibleWords(page: Page): Promise<number> {
-  const text = await page.locator("body").innerText();
-  return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
-}
+import { AUTHOR_HANDLE, countVisibleWords, logIn, prepareSubscriber } from "./helpers";
 
 test("home shows posts and three demo logins", async ({ page }) => {
   await page.goto("/");

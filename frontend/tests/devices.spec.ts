@@ -1,14 +1,10 @@
 import { type Browser, expect, test } from "@playwright/test";
 
-type Signals = { cores: number; memory?: number; saveData: boolean };
+import { type DeviceSignals, emulateDevice, STRONG_DEVICE } from "./helpers";
 
-async function openWith(browser: Browser, signals: Signals, reducedMotion: "reduce" | "no-preference") {
+async function openWith(browser: Browser, signals: DeviceSignals, reducedMotion: "reduce" | "no-preference") {
   const context = await browser.newContext({ reducedMotion });
-  await context.addInitScript(({ cores, memory, saveData }) => {
-    Object.defineProperty(navigator, "hardwareConcurrency", { get: () => cores });
-    Object.defineProperty(navigator, "deviceMemory", { get: () => memory });
-    Object.defineProperty(navigator, "connection", { get: () => ({ saveData }) });
-  }, signals);
+  await emulateDevice(context, signals);
   const page = await context.newPage();
   const errors: string[] = [];
   // Missing picture files are expected, script errors are not
@@ -22,21 +18,19 @@ async function openWith(browser: Browser, signals: Signals, reducedMotion: "redu
   return { context, page, errors };
 }
 
-const STRONG: Signals = { cores: 8, memory: 8, saveData: false };
-
 test("a strong device gets the decoration and no hydration errors", async ({ browser }) => {
-  const { context, page, errors } = await openWith(browser, STRONG, "no-preference");
+  const { context, page, errors } = await openWith(browser, STRONG_DEVICE, "no-preference");
   await expect(page.locator("html")).toHaveAttribute("data-tier", "high");
   await expect(page.getByTestId("ripples")).toBeVisible();
   expect(errors).toEqual([]);
   await context.close();
 });
 
-const WEAK_CASES: [string, Signals, "reduce" | "no-preference"][] = [
-  ["two cores", { ...STRONG, cores: 2 }, "no-preference"],
-  ["no memory signal", { ...STRONG, memory: undefined }, "no-preference"],
-  ["data saver", { ...STRONG, saveData: true }, "no-preference"],
-  ["reduced motion", STRONG, "reduce"],
+const WEAK_CASES: [string, DeviceSignals, "reduce" | "no-preference"][] = [
+  ["two cores", { ...STRONG_DEVICE, cores: 2 }, "no-preference"],
+  ["no memory signal", { ...STRONG_DEVICE, memory: undefined }, "no-preference"],
+  ["data saver", { ...STRONG_DEVICE, saveData: true }, "no-preference"],
+  ["reduced motion", STRONG_DEVICE, "reduce"],
 ];
 
 for (const [name, signals, motion] of WEAK_CASES) {

@@ -1,6 +1,6 @@
 import { parseFeed, parsePost, parseProfile } from "@/lib/parse";
 import { SESSION_COOKIE_NAME } from "@/lib/session";
-import type { FeedPage, LoadResult, Post, Profile } from "@/lib/types";
+import type { FeedPage, LoadResult, Post, Profile, ProfilePageData } from "@/lib/types";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
 const BACKEND_TIMEOUT_MS = 1500;
@@ -8,6 +8,7 @@ const BACKEND_TIMEOUT_MS = 1500;
 const FEED_PAGE_SIZE = 7;
 // The home page also holds the login, so it lists fewer posts
 export const HOME_PAGE_SIZE = 5;
+export const AUTHOR_PAGE_SIZE = 5;
 export const HANDLE_PATTERN = /^[A-Za-z0-9_]{1,32}$/;
 const POST_ID_PATTERN = /^[1-9][0-9]{0,17}$/;
 
@@ -90,4 +91,29 @@ export function loadFeed(cursor?: string, session?: string): Promise<LoadResult<
 /** The latest posts of all authors, public for guests and signed-in users alike. */
 export function loadLatestPosts(cursor?: string): Promise<LoadResult<FeedPage>> {
   return load(`/api/posts?${pageQuery(HOME_PAGE_SIZE, cursor)}`, parseFeed);
+}
+
+/** The profile and one page of the author's posts; either failure fails the whole page. */
+export async function loadProfilePage(
+  handle: string,
+  cursor?: string,
+  session?: string,
+): Promise<LoadResult<ProfilePageData>> {
+  if (!HANDLE_PATTERN.test(handle)) {
+    return { kind: "not_found" };
+  }
+  const query = pageQuery(AUTHOR_PAGE_SIZE, cursor);
+  query.set("author", handle);
+  // Public like the home list, so no session is sent for the posts
+  const [profile, posts] = await Promise.all([
+    loadProfile(handle, session),
+    load(`/api/posts?${query}`, parseFeed),
+  ]);
+  if (profile.kind !== "ok") {
+    return profile;
+  }
+  if (posts.kind !== "ok") {
+    return posts;
+  }
+  return { kind: "ok", data: { profile: profile.data, posts: posts.data } };
 }

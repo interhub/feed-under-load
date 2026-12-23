@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { loadFeed, loadLatestPosts, loadPost, loadProfile } from "@/lib/backend";
+import { loadFeed, loadLatestPosts, loadPost, loadProfilePage } from "@/lib/backend";
 import { encodePageData, PAGE_DATA_HEADER } from "@/lib/pageData";
 import { SESSION_COOKIE_NAME } from "@/lib/session";
 import type { LoadResult } from "@/lib/types";
@@ -18,10 +18,10 @@ function loadForUrl(request: NextRequest): Promise<LoadResult<unknown>> {
   if (section === "posts") {
     return loadPost(key);
   }
-  if (section === "u") {
-    return loadProfile(key, session);
-  }
   const cursor = searchParams.get("cursor") ?? undefined;
+  if (section === "u") {
+    return loadProfilePage(key, cursor, session);
+  }
   if (section === "feed") {
     return loadFeed(cursor, session);
   }
