@@ -34,7 +34,12 @@ post_categories = Table(
 class Post(CreatedAtMixin, Base):
     __tablename__ = "posts"
     __table_args__ = (
-        Index("ix_posts_author_id_created_at_id", "author_id", text("created_at DESC"), "id"),
+        Index(
+            "ix_posts_author_id_created_at_id",
+            "author_id",
+            text("created_at DESC"),
+            text("id DESC"),
+        ),
         Index("ix_posts_created_at_id", text("created_at DESC"), text("id DESC")),
         Index(
             "ix_posts_author_id_idempotency_key",

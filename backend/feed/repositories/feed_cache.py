@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Collection, Sequence
+from dataclasses import dataclass
 
 from redis.asyncio import Redis
 from redis.asyncio.client import Pipeline
@@ -36,6 +37,19 @@ redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -tonumber(ARGV[3]) - 1)
 redis.call('EXPIRE', KEYS[1], ARGV[2])
 redis.call('SET', KEYS[2], 1, 'EX', ARGV[2])
 redis.call('EXPIRE', KEYS[4], ARGV[2])
+return 1
+"""
+# Drops a post from shared sets. A set left below its size limit loses its "loaded" mark in the
+# same step: older posts trimmed away earlier may now fit and only PostgreSQL has them, so no
+# read may see the shorter set still marked whole.
+# KEYS: every set followed by its "loaded" mark. ARGV: member, size limit.
+REMOVE_POST_SCRIPT = """
+for index = 1, #KEYS, 2 do
+    redis.call('ZREM', KEYS[index], ARGV[1])
+    if redis.call('ZCARD', KEYS[index]) < tonumber(ARGV[2]) then
+        redis.call('DEL', KEYS[index + 1])
+    end
+end
 return 1
 """
 
@@ -89,18 +103,9 @@ async def remove_post(redis: Redis, keys: Sequence[str], post_id: int) -> None:
     """Drop the post from shared sets; a set left below its limit is reloaded on the next read."""
     if not keys:
         return
-    async with redis.pipeline(transaction=False) as pipeline:
-        for key in keys:
-            pipeline.zrem(key, _member(post_id))
-            pipeline.zcard(key)
-        replies = await _execute(pipeline)
-    sizes = replies[1::2]
-    # Older posts trimmed away earlier may now fit, and only PostgreSQL has them
-    short_keys = [
-        key for key, size in zip(keys, sizes, strict=True) if _as_int(size) < FEED_MAX_ENTRIES
-    ]
-    if short_keys:
-        await redis.delete(*(redis_keys.loaded_source(key) for key in short_keys))
+    script_keys = [name for key in keys for name in (key, redis_keys.loaded_source(key))]
+    script = redis.register_script(REMOVE_POST_SCRIPT)
+    await _within_deadline(script(keys=script_keys, args=[_member(post_id), FEED_MAX_ENTRIES]))
 
 
 def _member(post_id: int) -> str:
@@ -166,17 +171,58 @@ async def finish_feed_rebuild(
     return bool(written)
 
 
-async def read_ranges_below(
-    redis: Redis, keys: Sequence[str], before: FeedPosition | None, count: int
-) -> list[list[FeedPosition]]:
-    """Read from every set the entries at the score of `before` and up to `count` below it."""
-    if not keys:
+@dataclass(frozen=True)
+class CachedSet:
+    """A sorted set and the mark that tells it was filled from PostgreSQL."""
+
+    key: str
+    filled_mark_key: str
+
+
+@dataclass(frozen=True)
+class SetWindow:
+    """Entries of one set at and below a position, and what tells whether the set is whole."""
+
+    positions: list[FeedPosition]
+    size: int
+    oldest: FeedPosition | None
+    filled: bool
+
+
+async def read_windows(
+    redis: Redis, cached_sets: Sequence[CachedSet], before: FeedPosition | None, count: int
+) -> list[SetWindow]:
+    """Read from every set the entries at the score of `before` and up to `count` below it.
+
+    Sizes, oldest entries and fill marks come from the same transaction as the entries, so a
+    trim by the fan-out cannot fall between them.
+    """
+    if not cached_sets:
         return []
-    async with redis.pipeline(transaction=False) as pipeline:
-        for key in keys:
-            _queue_ranges_below(pipeline, key, before, count)
+    async with redis.pipeline(transaction=True) as pipeline:
+        for cached_set in cached_sets:
+            _queue_ranges_below(pipeline, cached_set.key, before, count)
+            pipeline.zcard(cached_set.key)
+            pipeline.zrange(cached_set.key, 0, 0, withscores=True)
+            pipeline.exists(cached_set.filled_mark_key)
         replies = await _execute(pipeline)
-    return [_read_positions(reply) for reply in replies]
+    range_count = 1 if before is None else 2
+    replies_per_set = range_count + 3
+    return [
+        _read_window(replies[start : start + replies_per_set], range_count)
+        for start in range(0, len(replies), replies_per_set)
+    ]
+
+
+def _read_window(replies: list[object], range_count: int) -> SetWindow:
+    ranges, (size, oldest, filled) = replies[:range_count], replies[range_count:]
+    oldest_positions = _read_positions(oldest)
+    return SetWindow(
+        positions=[position for reply in ranges for position in _read_positions(reply)],
+        size=_as_int(size),
+        oldest=oldest_positions[0] if oldest_positions else None,
+        filled=bool(_as_int(filled)),
+    )
 
 
 def _queue_ranges_below(

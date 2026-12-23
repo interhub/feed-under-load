@@ -5,13 +5,12 @@ from dataclasses import dataclass
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from feed.repositories import feed_cache, follows, posts, redis_keys, users
+from feed.repositories import feed_cache, follows, redis_keys, users
 from feed.schemas.events import FollowPayload, PostDeletedPayload, PostPublishedPayload
 from feed.schemas.feed_position import FeedPosition
 from feed.schemas.follows import TargetType
 
 FOLLOWER_BATCH_SIZE = 1000
-BACKFILL_POSTS_COUNT = 20
 
 
 @dataclass(frozen=True)
@@ -43,19 +42,18 @@ async def withdraw_post(context: FanoutContext, payload: PostDeletedPayload) -> 
 
 
 async def backfill_follow(context: FanoutContext, payload: FollowPayload) -> None:
-    """Show recent posts of a newly followed small author in an active feed."""
+    """Drop the personal feed after a follow of an author outside pull mode.
+
+    The next read rebuilds it with every post of the new author, the way an unfollow does;
+    a few copied posts would leave the older ones out of a feed that looks whole.
+    """
     if payload.target_type is not TargetType.AUTHOR:
-        return
-    if not await feed_cache.filter_active_users(context.redis, [payload.follower_id]):
         return
     async with context.session_factory() as session:
         author = await users.get_by_id(session, payload.target_id)
-        if author is None or author.pull_mode:
-            return
-        positions = await posts.list_latest_of_author(
-            session, payload.target_id, BACKFILL_POSTS_COUNT
-        )
-    await feed_cache.add_to_user_feeds(context.redis, [payload.follower_id], positions)
+    if author is None or author.pull_mode:
+        return
+    await feed_cache.forget_user_feed(context.redis, payload.follower_id)
 
 
 async def forget_unfollowed(context: FanoutContext, payload: FollowPayload) -> None:
