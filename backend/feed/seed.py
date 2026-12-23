@@ -17,11 +17,9 @@ from feed.services.follows import follow
 SEED_LOCK_ID = 710_001
 BIG_AUTHOR_FOLLOWERS_COUNT = 15_000
 POSTS_INTERVAL_MINUTES = 37
-LARGE_PHOTO_POSTS_COUNT = 12
-LARGE_PHOTO_WIDTH_PIXELS = 1600
-SMALL_PHOTO_WIDTH_PIXELS = 960
+# The widest file of each photo; the pages find the narrower ones by this address
+PHOTO_WIDTH_PIXELS = 1600
 AVATAR_WIDTH_PIXELS = 320
-COVER_WIDTH_PIXELS = 1600
 BIG_AUTHOR_HANDLE = AUTHORS[0][0]
 
 
@@ -75,7 +73,7 @@ def _build_author(handle: str, name: str, bio: str) -> User:
         name=name,
         bio=bio,
         avatar_url=f"/photos/avatar-{slug}-{AVATAR_WIDTH_PIXELS}.webp",
-        cover_url=f"/photos/cover-{slug}-{COVER_WIDTH_PIXELS}.webp",
+        cover_url=f"/photos/cover-{slug}-{PHOTO_WIDTH_PIXELS}.webp",
         followers_count=BIG_AUTHOR_FOLLOWERS_COUNT if is_big else 0,
         pull_mode=is_big,
     )
@@ -87,15 +85,12 @@ async def _add_posts(
     now = datetime.now(UTC)
     authors_by_handle = {author.handle: author for author in authors}
     categories_by_slug = {category.slug: category for category in categories}
-    first_large_number = len(POSTS) - LARGE_PHOTO_POSTS_COUNT
     posts: list[Post] = []
     for number, content in enumerate(POSTS):
-        is_large = number >= first_large_number
-        width = LARGE_PHOTO_WIDTH_PIXELS if is_large else SMALL_PHOTO_WIDTH_PIXELS
         post = Post(
             author=authors_by_handle[content.author],
             text=f"{content.title}\n{content.body}",
-            media_url=f"/photos/{content.photo}-{width}.webp",
+            media_url=f"/photos/{content.photo}-{PHOTO_WIDTH_PIXELS}.webp",
             categories=[categories_by_slug[slug] for slug in content.categories],
             created_at=now - timedelta(minutes=(len(POSTS) - number) * POSTS_INTERVAL_MINUTES),
         )

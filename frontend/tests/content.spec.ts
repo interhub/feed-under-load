@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 
 import { freshQuery, queryDatabase } from "./helpers";
 
-const LONG_WORD = "ква".repeat(80);
+const LONG_WORD = "гул".repeat(80);
 const LONG_TEXT = `${Array.from({ length: 45 }, (_, index) => `слово${index + 1}`).join(" ")} ${LONG_WORD}`;
 
 async function withPost(request: APIRequestContext, text: string, check: (id: number) => Promise<void>) {
@@ -11,7 +11,7 @@ async function withPost(request: APIRequestContext, text: string, check: (id: nu
   const created = await request.post("/api/posts", {
     data: {
       text,
-      media_url: "https://picsum.photos/seed/content/800/600",
+      media_url: "https://example.com/content.webp",
       category_ids: [sample.categories[0]?.id],
     },
   });
@@ -32,7 +32,7 @@ test("the heading holds the first line, the rest keeps its line breaks", async (
   await withPost(request, "Список:\n1. Хлеб\n2. Молоко", async (id) => {
     await page.goto(`/posts/${id}?${freshQuery()}`);
     await expect(page.locator("h1")).toHaveText("Список:", { useInnerText: true });
-    expect(await page.locator(".post-text").innerText()).toBe("1. Хлеб\n2. Молоко");
+    expect(await page.locator(".story-text").innerText()).toBe("1. Хлеб\n2. Молоко");
   });
 });
 
@@ -47,15 +47,15 @@ test("a long comment is shown in full and its long word wraps", async ({ page })
 });
 
 test("a long author bio is shown in full and its long word wraps", async ({ page }) => {
-  const readBio = "select bio from users where handle = 'morning_run'";
+  const readBio = "select bio from users where handle = 'in_motion'";
   const writeBio = (bio: string) =>
-    queryDatabase(`update users set bio = '${bio.replaceAll("'", "''")}' where handle = 'morning_run'`);
+    queryDatabase(`update users set bio = '${bio.replaceAll("'", "''")}' where handle = 'in_motion'`);
   const original = queryDatabase(readBio);
   writeBio(LONG_TEXT);
   try {
     await page.setViewportSize({ width: 390, height: 800 });
-    await page.goto(`/u/morning_run?${freshQuery()}`);
-    await expect(page.locator(".lead")).toHaveText(LONG_TEXT);
+    await page.goto(`/u/in_motion?${freshQuery()}`);
+    await expect(page.locator(".bio")).toHaveText(LONG_TEXT);
     expect(await hasSideScroll(page)).toBe(false);
   } finally {
     writeBio(original);

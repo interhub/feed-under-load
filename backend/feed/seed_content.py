@@ -306,11 +306,11 @@ POSTS = (
         categories=("stage", "sport"),
     ),
     SeedPost(
-        author="hot_kitchen",
-        photo="chef-fire",
-        title="Пять минут до первого заказа, плита уже раскалена.",
-        body="До полуночи никто не сядет.",
-        categories=("food",),
+        author="night_city",
+        photo="rain-street",
+        title="После дождя весь город становится зеркалом.",
+        body="Лучшее время для прогулки: полчаса после ливня, пока не высох асфальт.",
+        categories=("city",),
     ),
     SeedPost(
         author="rehearsal",
@@ -320,10 +320,10 @@ POSTS = (
         categories=("stage",),
     ),
     SeedPost(
-        author="night_city",
-        photo="rain-street",
-        title="После дождя весь город становится зеркалом.",
-        body="Лучшее время для прогулки: полчаса после ливня, пока не высох асфальт.",
-        categories=("city",),
+        author="hot_kitchen",
+        photo="chef-fire",
+        title="Пять минут до первого заказа, плита уже раскалена.",
+        body="До полуночи никто не сядет.",
+        categories=("food",),
     ),
 )

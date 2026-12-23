@@ -37,7 +37,7 @@ const PROFILE = {
   name: "Stub",
   bio: "",
   followers_count: 0,
-  is_following: false,
+  is_following: false, avatar_url: "", cover_url: null,
 };
 
 const CASES: [number, string][] = [

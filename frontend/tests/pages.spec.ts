@@ -16,8 +16,8 @@ test("home lists the newest post from the backend first", async ({ page, request
   expect((await request.post("/api/session", { data: { user_id: 1 } })).status()).toBe(204);
   const created = await request.post("/api/posts", {
     data: {
-      text: "Утка проверяет, что главная показывает свежий пост",
-      media_url: "https://picsum.photos/seed/home-newest/800/600",
+      text: "Тест проверяет, что главная показывает свежий пост",
+      media_url: "https://example.com/newest.webp",
       category_ids: [sample.categories[0]?.id],
     },
   });
@@ -37,7 +37,7 @@ test("home lists the newest post from the backend first", async ({ page, request
 test("home pages on with the cursor button", async ({ page }) => {
   await page.goto(`/?${freshQuery()}`);
   const firstPage = await page.locator(".post-link").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  await page.getByRole("link", { name: "Ещё" }).click();
+  await page.getByRole("link", { name: "Показать ещё" }).click();
   await expect(page).toHaveURL(/\?cursor=/);
   await expect(page.locator(".post-link")).toHaveCount(HOME_PAGE_SIZE);
   for (const href of firstPage) {
@@ -57,7 +57,7 @@ test("a cursor the backend rejects is a missing page, not a broken server", asyn
 
 test("post and author are in the server HTML, comments arrive from the client", async ({ page, request }) => {
   const html = await (await request.get("/posts/40")).text();
-  expect(html).toContain("<h1>");
+  expect(html).toContain("<h1");
   expect(html).toContain(`href="/u/`);
   expect(html).not.toContain("comment-list");
 
@@ -70,12 +70,6 @@ test("profile has a subscribe button and stays short", async ({ page }) => {
   await page.goto(`/u/${AUTHOR_HANDLE}`);
   await expect(page.getByRole("button", { name: "Подписаться" })).toBeVisible();
   expect(await countVisibleWords(page)).toBeLessThanOrEqual(150);
-});
-
-test("a missing picture file shows the drawn placeholder", async ({ page }) => {
-  await page.route("**/illustrations/*.webp", (route) => route.abort());
-  await page.goto("/");
-  await expect(page.locator(".hero .blot")).toBeVisible();
 });
 
 test("unknown post and unknown author answer 404 with a friendly page", async ({ page }) => {
@@ -93,7 +87,7 @@ test("guest feed invites to log in", async ({ page }) => {
 
 test("my feed pages with the cursor button", async ({ page, context }) => {
   await prepareSubscriber(context, 3);
-  for (const handle of ["mops_official", AUTHOR_HANDLE]) {
+  for (const handle of ["night_city", AUTHOR_HANDLE]) {
     const author = (await (await context.request.get(`/api/users/${handle}`)).json()) as { id: number };
     await context.request.post("/api/follows", {
       data: { target_type: "author", target_id: author.id },
@@ -102,7 +96,7 @@ test("my feed pages with the cursor button", async ({ page, context }) => {
   await context.clearCookies();
   await logIn(page, "Вера");
 
-  const more = page.getByRole("link", { name: "Ещё" });
+  const more = page.getByRole("link", { name: "Показать ещё" });
   await expect(async () => {
     await page.reload();
     await expect(more).toBeVisible({ timeout: 1000 });

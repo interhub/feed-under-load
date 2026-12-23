@@ -46,7 +46,7 @@ SHOWN_FAILED_IDS = 5
 CLICKER_HANDLE = "anna"
 READER_HANDLE = "boris"
 PUBLISHER_HANDLE = "vera"
-CLICK_AUTHOR_HANDLE = "duck_walks"
+CLICK_AUTHOR_HANDLE = "rehearsal"
 
 
 def _timed_get(
@@ -190,7 +190,7 @@ def measure_early_click(report: Report) -> None:
 def _post_body(category_id: object) -> dict[str, object]:
     return {
         "text": "Measurement post",
-        "media_url": "https://picsum.photos/seed/measure/800/600",
+        "media_url": "https://example.com/measure.webp",
         "category_ids": [category_id],
     }
 

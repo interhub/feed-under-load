@@ -5,7 +5,7 @@ import { AUTHOR_HANDLE, compose, freshQuery, prepareSubscriber, readAuthorId } f
 const PAGE_LIFETIME_MS = 60_000;
 
 test("guests share the cache: the second request is a HIT, no cookies are set", async ({ request }) => {
-  for (const path of ["/", "/posts/37", "/u/duck_walks", "/feed"]) {
+  for (const path of ["/", "/posts/37", "/u/rehearsal", "/feed"]) {
     const url = `${path}?${freshQuery()}`;
     const first = await request.get(url);
     const startedAt = performance.now();
@@ -21,7 +21,7 @@ test("guests share the cache: the second request is a HIT, no cookies are set", 
 test("a signed-in user bypasses the cache", async ({ context }) => {
   await prepareSubscriber(context, 1);
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const response = await context.request.get("/u/duck_walks");
+    const response = await context.request.get("/u/rehearsal");
     expect(response.headers()["x-cache-status"]).toBe("BYPASS");
   }
 });
@@ -133,13 +133,13 @@ test("one static file written in other ways shares one asset entry", async ({ re
 test("arguments the app reads keep their own entries", async ({ page, request }) => {
   const cursors: string[] = [];
   for (const limit of [2, 3]) {
-    const response = await request.get(`/api/posts?author=duck_walks&limit=${limit}`);
+    const response = await request.get(`/api/posts?author=rehearsal&limit=${limit}`);
     cursors.push(((await response.json()) as { next_cursor: string }).next_cursor);
   }
   const query = freshQuery();
   const bodies: string[] = [];
   for (const cursor of cursors) {
-    const url = `/u/duck_walks?${query}&cursor=${encodeURIComponent(cursor)}`;
+    const url = `/u/rehearsal?${query}&cursor=${encodeURIComponent(cursor)}`;
     expect((await request.get(url)).headers()["x-cache-status"]).toBe("MISS");
     const second = await request.get(url);
     expect(second.headers()["x-cache-status"]).toBe("HIT");

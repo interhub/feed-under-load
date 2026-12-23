@@ -59,10 +59,9 @@ async def test_seed_posts_have_own_photos_and_two_line_texts(
         )
     media_urls = [media_url for _, media_url, _, _ in newest_first]
     assert len({url.rsplit("-", 1)[0] for url in media_urls}) == 40
-    assert newest_first[0][0] == "night_city"
-    assert media_urls[0] == "/photos/rain-street-1600.webp"
-    assert all(url.endswith("-1600.webp") for url in media_urls[:12])
-    assert all(url.endswith("-960.webp") for url in media_urls[12:])
+    assert newest_first[0][0] == "hot_kitchen"
+    assert media_urls[0] == "/photos/chef-fire-1600.webp"
+    assert all(url.endswith("-1600.webp") for url in media_urls)
     assert all(len(text.split("\n")) == 2 for _, _, text, _ in newest_first)
     dates = [created_at for _, _, _, created_at in newest_first]
     assert {newer - older for newer, older in pairwise(dates)} == {timedelta(minutes=37)}

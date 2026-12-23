@@ -5,7 +5,7 @@ import { type APIRequestContext, type BrowserContext, expect, type Page } from "
 
 const ROOT = path.resolve(__dirname, "../..");
 
-export const AUTHOR_HANDLE = "duck_walks";
+export const AUTHOR_HANDLE = "rehearsal";
 
 let freshQueries = 0;
 
