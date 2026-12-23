@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { HOME_PAGE_SIZE } from "@/lib/backend";
+
 import { AUTHOR_HANDLE, logIn, prepareSubscriber } from "./helpers";
 
 async function countVisibleWords(page: Page): Promise<number> {
@@ -10,8 +12,52 @@ async function countVisibleWords(page: Page): Promise<number> {
 test("home shows posts and three demo logins", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^(Анна|Борис|Вера)$/ })).toHaveCount(3);
-  await expect(page.locator("article")).toHaveCount(3);
+  await expect(page.locator("article")).toHaveCount(HOME_PAGE_SIZE);
   expect(await countVisibleWords(page)).toBeLessThanOrEqual(150);
+});
+
+test("home lists the newest post from the backend first", async ({ page, request }) => {
+  const sample = (await (await request.get("/api/posts/40")).json()) as { categories: { id: number }[] };
+  expect((await request.post("/api/session", { data: { user_id: 1 } })).status()).toBe(204);
+  const created = await request.post("/api/posts", {
+    data: {
+      text: "Утка проверяет, что главная показывает свежий пост",
+      media_url: "https://picsum.photos/seed/home-newest/800/600",
+      category_ids: [sample.categories[0]?.id],
+    },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: number };
+  try {
+    const latest = (await (await request.get("/api/posts?limit=1")).json()) as { items: { id: number }[] };
+    expect(latest.items[0]?.id).toBe(id);
+    await page.goto(`/?probe=${Date.now()}`);
+    await expect(page.locator(".post-link").first()).toHaveAttribute("href", `/posts/${id}`);
+    expect(await countVisibleWords(page)).toBeLessThanOrEqual(150);
+  } finally {
+    expect((await request.delete(`/api/posts/${id}`)).status()).toBe(204);
+  }
+});
+
+test("home pages on with the cursor button", async ({ page }) => {
+  await page.goto(`/?probe=${Date.now()}`);
+  const firstPage = await page.locator(".post-link").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  await page.getByRole("link", { name: "Ещё" }).click();
+  await expect(page).toHaveURL(/\?cursor=/);
+  await expect(page.locator(".post-link")).toHaveCount(HOME_PAGE_SIZE);
+  for (const href of firstPage) {
+    await expect(page.locator(`.post-link[href="${href}"]`)).toHaveCount(0);
+  }
+  expect(await countVisibleWords(page)).toBeLessThanOrEqual(150);
+});
+
+test("a cursor the backend rejects is a missing page, not a broken server", async ({ page }) => {
+  await logIn(page, "Борис");
+  for (const path of ["/feed?cursor=abc", "/?cursor=abc"]) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(404);
+    await expect(page.getByRole("heading", { name: "Здесь пусто" })).toBeVisible();
+  }
 });
 
 test("post and author are in the server HTML, comments arrive from the client", async ({ page, request }) => {

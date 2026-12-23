@@ -6,8 +6,8 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
 const BACKEND_TIMEOUT_MS = 1500;
 // Keeps the feed page within the 150 visible words
 const FEED_PAGE_SIZE = 7;
-// The backend has no list of latest posts, so the home page shows these seeded ones
-const HOME_POST_IDS = [40, 39, 38];
+// The home page also holds the login, so it lists fewer posts
+export const HOME_PAGE_SIZE = 5;
 export const HANDLE_PATTERN = /^[A-Za-z0-9_]{1,32}$/;
 const POST_ID_PATTERN = /^[1-9][0-9]{0,17}$/;
 
@@ -40,11 +40,15 @@ async function load<T>(
 ): Promise<LoadResult<T>> {
   try {
     const response = await requestBackend(path, { session });
-    if (response.status === 404) {
-      return { kind: "not_found" };
-    }
     if (response.status === 401) {
       return { kind: "unauthorized" };
+    }
+    // A rejected address (unknown id, bad cursor) is a missing page, not a broken server
+    if (response.status >= 400 && response.status < 500) {
+      if (response.status !== 404) {
+        console.warn(`Backend rejected ${path} with ${response.status}`);
+      }
+      return { kind: "not_found" };
     }
     if (!response.ok) {
       console.error(`Backend answered ${response.status} on ${path}`);
@@ -71,21 +75,19 @@ export async function loadProfile(handle: string, session?: string): Promise<Loa
   return load(`/api/users/${handle}`, parseProfile, session);
 }
 
-export function loadFeed(cursor?: string, session?: string): Promise<LoadResult<FeedPage>> {
-  const query = new URLSearchParams({ limit: String(FEED_PAGE_SIZE) });
+function pageQuery(limit: number, cursor?: string): URLSearchParams {
+  const query = new URLSearchParams({ limit: String(limit) });
   if (cursor) {
     query.set("cursor", cursor);
   }
-  return load(`/api/feed?${query}`, parseFeed, session);
+  return query;
 }
 
-export async function loadHomePosts(): Promise<LoadResult<Post[]>> {
-  const results = await Promise.all(HOME_POST_IDS.map((id) => loadPost(String(id))));
-  if (results.some((result) => result.kind === "unavailable")) {
-    return { kind: "unavailable" };
-  }
-  return {
-    kind: "ok",
-    data: results.flatMap((result) => (result.kind === "ok" ? [result.data] : [])),
-  };
+export function loadFeed(cursor?: string, session?: string): Promise<LoadResult<FeedPage>> {
+  return load(`/api/feed?${pageQuery(FEED_PAGE_SIZE, cursor)}`, parseFeed, session);
+}
+
+/** The latest posts of all authors, public for guests and signed-in users alike. */
+export function loadLatestPosts(cursor?: string): Promise<LoadResult<FeedPage>> {
+  return load(`/api/posts?${pageQuery(HOME_PAGE_SIZE, cursor)}`, parseFeed);
 }

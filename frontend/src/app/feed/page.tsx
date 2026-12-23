@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 
 import { Illustration } from "@/components/Illustration";
+import { MoreLink } from "@/components/MoreLink";
 import { PostList } from "@/components/PostList";
 import { loadFeed } from "@/lib/backend";
 import { readPageData } from "@/lib/pageData";
@@ -18,7 +20,10 @@ export default async function MyFeedPage({ searchParams }: FeedPageProps) {
   const { cursor } = await searchParams;
   const session = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   const result = await readPageData(() => loadFeed(cursor, session));
-
+  // A cursor the backend rejects is a missing page
+  if (result.kind === "not_found") {
+    notFound();
+  }
   if (result.kind !== "ok") {
     return (
       <section>
@@ -48,15 +53,7 @@ export default async function MyFeedPage({ searchParams }: FeedPageProps) {
           <Illustration name="empty-feed" width={400} height={300} />
         </>
       )}
-      {nextCursor && (
-        <Link
-          href={`/feed?cursor=${encodeURIComponent(nextCursor)}`}
-          prefetch={false}
-          className="button button-quiet"
-        >
-          Ещё
-        </Link>
-      )}
+      {nextCursor && <MoreLink href={`/feed?cursor=${encodeURIComponent(nextCursor)}`} />}
     </section>
   );
 }

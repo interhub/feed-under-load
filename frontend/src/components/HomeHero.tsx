@@ -14,7 +14,7 @@ export function HomeHero({ isLoginRequired }: { isLoginRequired: boolean }) {
         )}
         <LoginForm />
       </div>
-      <Illustration name="hero" width={440} height={330} />
+      <Illustration name="hero" width={440} height={330} loading="eager" />
     </section>
   );
 }

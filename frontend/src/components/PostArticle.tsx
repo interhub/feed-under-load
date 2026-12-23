@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Illustration } from "@/components/Illustration";
+import { PostMedia } from "@/components/PostMedia";
 import { formatDate, splitWords } from "@/lib/format";
 import type { Post } from "@/lib/types";
 
@@ -23,7 +23,7 @@ export function PostArticle({ post }: { post: Post }) {
           <p>{rest}</p>
         </details>
       )}
-      <Illustration name="post" width={640} height={480} />
+      <PostMedia mediaUrl={post.mediaUrl} />
       <p className="meta">{post.categories.join(", ")}</p>
     </article>
   );

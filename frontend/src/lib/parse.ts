@@ -40,6 +40,7 @@ export function parsePost(value: unknown): Post {
   return {
     id: asNumber(fields.id),
     text: asText(fields.text),
+    mediaUrl: asText(fields.media_url),
     createdAt: asText(fields.created_at),
     author: parseAuthor(fields.author),
     categories: asList(fields.categories).map((item) => asText(asFields(item).title)),

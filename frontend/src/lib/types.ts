@@ -7,6 +7,7 @@ export type Author = {
 export type Post = {
   id: number;
   text: string;
+  mediaUrl: string;
   createdAt: string;
   author: Author;
   categories: string[];
