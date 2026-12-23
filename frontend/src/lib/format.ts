@@ -25,7 +25,7 @@ const NO_BREAK_SPACE = "\u00a0";
 // A run of one or two letter words at the start, after a space, « or a bracket; no lookbehind for old Safari
 const SHORT_WORDS_PATTERN = /(^|[\s«([{])([а-яё]{1,2}(?: [а-яё]{1,2})*) /gi;
 
-/** "сегодня, 19:56", "вчера, 19:56" or the day and month; for server rendering only. */
+/** "сегодня, 19:56", "вчера, 19:56" or the day and month; not for hydrated markup, the two clocks may differ. */
 export function formatDate(isoDate: string, now = new Date()): string {
   const date = new Date(isoDate);
   const dayKey = DAY_KEY_FORMAT.format(date);

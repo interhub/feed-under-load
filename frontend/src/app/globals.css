@@ -488,6 +488,28 @@ a {
   padding-top: 2.5rem;
 }
 
+.more .button[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+/* The zero width keeps a long message from widening the column of the button */
+.more-error {
+  width: 0;
+  min-width: 100%;
+  padding-top: 1rem;
+  text-align: center;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 @media (max-width: 55.99rem) {
   .post-list li:first-child .post {
     grid-template-columns: minmax(0, 1fr);

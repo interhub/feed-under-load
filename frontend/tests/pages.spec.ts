@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { HOME_PAGE_SIZE } from "@/lib/backend";
+import { HOME_MORE_SIZE, HOME_PAGE_SIZE } from "@/lib/backend";
 
 import { AUTHOR_HANDLE, countVisibleWords, freshQuery, logIn, prepareSubscriber } from "./helpers";
 
@@ -34,15 +34,23 @@ test("home lists the newest post from the backend first", async ({ page, request
   }
 });
 
-test("home pages on with the cursor button", async ({ page }) => {
+test("home adds older posts under the shown ones", async ({ page }) => {
   await page.goto(`/?${freshQuery()}`);
-  const firstPage = await page.locator(".post-link").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  await page.getByRole("link", { name: "Показать ещё" }).click();
-  await expect(page).toHaveURL(/\?cursor=/);
-  await expect(page.locator(".post-link")).toHaveCount(HOME_PAGE_SIZE);
-  for (const href of firstPage) {
-    await expect(page.locator(`.post-link[href="${href}"]`)).toHaveCount(0);
-  }
+  const address = page.url();
+  const links = page.locator(".post-link");
+  const readLinks = () => links.evaluateAll((found) => found.map((link) => link.getAttribute("href")));
+  const firstPage = await readLinks();
+  const more = page.getByRole("link", { name: "Показать ещё" });
+  const nextAddress = (await more.getAttribute("href")) ?? "";
+  await more.click();
+  await expect(links).toHaveCount(firstPage.length + HOME_MORE_SIZE);
+  expect(page.url()).toBe(address);
+  const shown = await readLinks();
+  expect(shown.slice(0, firstPage.length)).toEqual(firstPage);
+  expect(new Set(shown).size).toBe(shown.length);
+
+  await page.goto(nextAddress);
+  await expect(links).toHaveCount(HOME_PAGE_SIZE);
   expect(await countVisibleWords(page)).toBeLessThanOrEqual(150);
 });
 
@@ -105,9 +113,9 @@ test("my feed pages with the cursor button", async ({ page, context }) => {
   const firstPage = await page.locator(".post-link").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
 
   await more.click();
-  await expect(page).toHaveURL(/cursor=/);
-  await expect(page.locator(`.post-link[href="${firstPage[0]}"]`)).toHaveCount(0);
-  await expect(page.locator(".post-link").first()).toBeVisible();
+  await expect.poll(() => page.locator(".post-link").count()).toBeGreaterThan(firstPage.length);
+  await expect(page).toHaveURL(/\/feed$/);
+  await expect(page.locator(".post-link").first()).toHaveAttribute("href", firstPage[0] ?? "");
 });
 
 test("comments slower than 1.2 s give way to a note", async ({ page }) => {
