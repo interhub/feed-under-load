@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Path, Query, Response
+from fastapi import APIRouter, Header, HTTPException, Path, Query, Response
 
 from feed.api.dependencies import CurrentUser, SessionDependency
 from feed.api.pagination import DEFAULT_PAGE_SIZE, PageCursor, PageLimit
@@ -55,6 +55,7 @@ async def read_post(post_id: PostId, session: SessionDependency) -> PostResponse
     responses={
         200: {"model": PostResponse, "description": "Repeat: the post already published"},
         409: {"description": "The key was already used with another body"},
+        410: {"description": "Repeat: the post published with this key is deleted"},
     },
 )
 async def create_post(
@@ -67,6 +68,8 @@ async def create_post(
     result = await publish_post(
         session, user, body.text, body.media_url, body.category_ids, idempotency_key
     )
+    if result.post.deleted_at is not None:
+        raise HTTPException(status_code=410, detail="post_deleted")
     if not result.is_new:
         response.status_code = 200
     return PostResponse.model_validate(result.post)

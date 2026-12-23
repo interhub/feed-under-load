@@ -137,3 +137,22 @@ async def test_key_at_the_length_limits_is_stored(
 
     assert response.status_code == 201
     assert await _read_keys(session_factory) == [key]
+
+
+async def test_repeated_key_of_a_deleted_post_is_gone(
+    client: AsyncClient, world: World, session_factory: Factory
+) -> None:
+    await sign_in(client, world.author_id)
+    first = await _publish(client, world.category_ids, "retry-1")
+    await client.delete(f"/api/posts/{first.json()['id']}")
+
+    repeat = await _publish(client, world.category_ids, "retry-1")
+    other_body = await _publish(client, world.category_ids, "retry-1", text="Other")
+    new_key = await _publish(client, world.category_ids, "retry-2")
+
+    assert (repeat.status_code, repeat.json()) == (410, {"detail": "post_deleted"})
+    assert other_body.status_code == 409
+    assert new_key.status_code == 201
+    assert await count_rows(session_factory, Post) == 2
+    events = [kind for kind, _ in await read_events(session_factory)]
+    assert events == ["post_published", "post_deleted", "post_published"]

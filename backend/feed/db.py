@@ -10,13 +10,14 @@ from sqlalchemy.ext.asyncio import (
 
 from alembic import command
 
-CONNECT_TIMEOUT_SECONDS = 2.0
+# Below the request deadline, like the wait for a pooled connection
+CONNECT_TIMEOUT_SECONDS = 1.0
 # A feed read gives Redis 0.6 s and its PostgreSQL fallback this much, inside the 1.3 s
-# answer deadline of the feed; the Next.js server that calls the API waits 1.5 s
+# answer deadline of every API request; the Next.js server that calls the API waits 1.5 s
 REQUEST_QUERY_TIMEOUT_SECONDS = 0.7
 # The relay and the fan-out have no caller waiting on them
 WORKER_QUERY_TIMEOUT_SECONDS = 5.0
-POOL_WAIT_TIMEOUT_SECONDS = 3.0
+POOL_WAIT_TIMEOUT_SECONDS = 1.0
 POOL_SIZE_CONNECTIONS = 10
 POOL_OVERFLOW_CONNECTIONS = 10
 ALEMBIC_CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"

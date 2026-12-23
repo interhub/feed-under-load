@@ -17,6 +17,7 @@ from feed.db import (
     create_session_factory,
     upgrade_schema,
 )
+from feed.request_deadline import RequestDeadlineMiddleware
 from feed.request_stats import RequestStatsMiddleware
 from feed.seed import seed_demo_data
 
@@ -41,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Feed", lifespan=lifespan)
     app.state.request_counter = Counter()
+    app.add_middleware(RequestDeadlineMiddleware)
     app.add_middleware(RequestStatsMiddleware, counter=app.state.request_counter)
     register_error_handlers(app)
     for module in (health, session, users, posts, comments, follows, feed, stats):

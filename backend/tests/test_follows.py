@@ -199,6 +199,7 @@ async def _follow_event_balance(factory: Factory) -> int:
     return names.count("followed") - names.count("unfollowed")
 
 
+@pytest.mark.usefixtures("patient_limits")
 async def test_hundred_parallel_follows_of_one_author_all_succeed_and_count_once(
     app: FastAPI, world: World, session_factory: Factory
 ) -> None:
@@ -220,6 +221,7 @@ async def test_hundred_parallel_follows_of_one_author_all_succeed_and_count_once
         await reader.aclose()
 
 
+@pytest.mark.usefixtures("patient_limits")
 async def test_interleaved_follows_and_unfollows_keep_the_count_exact_and_pull_mode_on(
     app: FastAPI, world: World, session_factory: Factory
 ) -> None:
