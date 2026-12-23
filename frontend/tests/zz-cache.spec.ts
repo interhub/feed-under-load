@@ -103,7 +103,7 @@ test("one page written in other ways shares one page entry", async ({ request })
   const query = freshQuery();
   const plain = await request.get(`/posts/40?${query}`);
   expect(plain.headers()["x-cache-status"]).toBe("MISS");
-  const title = (await plain.text()).match(/<h1>[^<]+<\/h1>/)?.[0] ?? "";
+  const title = (await plain.text()).match(/<h1[^>]*>[^<]+<\/h1>/)?.[0] ?? "";
   expect(title).not.toBe("");
   for (const variant of ["/posts/%34%30", "/posts//40", "/posts/39%2F..%2F40"]) {
     expect((await request.get(`${variant}?${query}`)).headers()["x-cache-status"], variant).toBe("HIT");
@@ -230,7 +230,7 @@ test("a backend that does not answer gives a friendly 503 in time", async ({ pag
       console.log(`${path} with a hung backend: ${elapsed} ms`);
       expect(response?.status(), path).toBe(503);
       expect(elapsed, path).toBeLessThan(3000);
-      await expect(page.getByRole("heading", { name: "Пруд замутился" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Сервер не ответил" })).toBeVisible();
     }
     for (const path of ["/api/posts/33", `/api/posts/999${Date.now() % 1_000_000}/comments`]) {
       const startedAt = Date.now();
@@ -253,7 +253,7 @@ test("with the backend down guests still get the expired page from the cache", a
       const response = await request.get(url);
       expect(response.status()).toBe(200);
       expect(response.headers()["x-cache-status"]).toMatch(/^(STALE|UPDATING)$/);
-      expect(await response.text()).toContain("<h1>");
+      expect(await response.text()).toContain("<h1");
     }
   } finally {
     compose(["start", "backend"]);

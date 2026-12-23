@@ -40,7 +40,10 @@ test("every post in a list has a photo that opens the post, the small ones stand
   }
   const first = page.locator(".post-list li").first();
   const href = await first.locator(".post-link").getAttribute("href");
-  await first.locator(".post-photo").click();
+  // The link of the post covers the whole card, so the pointer goes to the place of the photo
+  await first.scrollIntoViewIfNeeded();
+  const target = await first.locator(".post-photo").boundingBox();
+  await page.mouse.click((target?.x ?? 0) + (target?.width ?? 0) / 2, (target?.y ?? 0) + (target?.height ?? 0) / 2);
   await expect(page).toHaveURL(new RegExp(`${href}$`));
 });
 
