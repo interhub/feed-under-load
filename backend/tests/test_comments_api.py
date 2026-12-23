@@ -75,7 +75,7 @@ async def test_slow_comments_service_answers_503_in_time(client: AsyncClient, po
 
     assert response.status_code == 503
     assert response.json() == {"status": "unavailable"}
-    assert response.headers["cache-control"] == "public, s-maxage=2"
+    assert response.headers["cache-control"] == "no-store"
     assert elapsed_seconds < 1.1
 
 
@@ -92,7 +92,7 @@ async def test_open_breaker_answers_503_without_a_call(
 
     assert response.status_code == 503
     assert response.json() == {"status": "unavailable"}
-    assert response.headers["cache-control"] == "public, s-maxage=2"
+    assert response.headers["cache-control"] == "no-store"
     assert len(service_calls) == calls_to_open
 
 

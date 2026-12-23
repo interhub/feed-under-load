@@ -74,20 +74,29 @@ test("arguments the app does not read share one entry", async ({ request }) => {
 });
 
 test("one post written in other ways shares one comments entry", async ({ request }) => {
-  // Post 13 answers slowly: its "unavailable" entry lives 2 s, so start from a fresh HIT
+  // The entry lives 10 s, so start from a fresh HIT
   await expect
-    .poll(async () => (await request.get("/api/posts/13/comments")).headers()["x-cache-status"], {
+    .poll(async () => (await request.get("/api/posts/40/comments")).headers()["x-cache-status"], {
       intervals: [50],
       timeout: 10_000,
     })
     .toBe("HIT");
-  for (const variant of ["/api/posts/0013/comments", "/api/posts/%31%33/comments"]) {
+  for (const variant of ["/api/posts/0040/comments", "/api/posts/%34%30/comments"]) {
     expect((await request.get(variant)).headers()["x-cache-status"], variant).toBe("HIT");
   }
   // No post 0: the comments cache does not serve it as another post, the backend rejects it
   const zero = await request.get("/api/posts/0/comments");
   expect(zero.status()).toBe(422);
   expect(zero.headers()["x-cache-status"]).toBeUndefined();
+});
+
+test("an unavailable comments answer is not kept for the next guest", async ({ request }) => {
+  // The comments service always answers post 13 too late
+  for (let guest = 0; guest < 2; guest += 1) {
+    const comments = await request.get("/api/posts/13/comments");
+    expect(comments.status()).toBe(503);
+    expect(comments.headers()["x-cache-status"]).toBe("MISS");
+  }
 });
 
 test("one page written in other ways shares one page entry", async ({ request }) => {

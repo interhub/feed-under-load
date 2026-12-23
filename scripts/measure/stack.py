@@ -25,9 +25,8 @@ CALL_INTERNAL = (
 )
 BACKEND_COMMENTS_URL = "http://127.0.0.1:8000/api/posts/{post_id}/comments"
 COMMENTS_READY_LINE = "ready"
-# Comments calls that must reach the backend go around nginx: a cached "unavailable" answer
-# outlives its 2 s lifetime as a STALE copy served while nginx refreshes it, so waiting between
-# calls through nginx would still time the cache. The script runs inside the backend container,
+# Comments calls that must reach the backend go around nginx: a stored good answer would be
+# served instead of the unavailable one being timed. The script runs inside the backend container,
 # says "ready" once started, then answers each post id read from stdin with one JSON line
 CALL_COMMENTS = (
     "import json,sys,time,urllib.request as u\n"

@@ -58,7 +58,7 @@ make test      # тесты бэкенда и сервиса комментар�
 make measure   # замеры из таблицы выше на запущенном стенде, пишет docs/measurements.json
 ```
 
-Браузерные тесты Playwright идут на запущенном стенде: `cd frontend && npx playwright test`. Линтеры и типы: `make lint` и `make typecheck`. Остановить стенд: `make down`.
+Браузерные тесты Playwright идут на запущенном стенде, им нужны Node.js 22 и Chrome: `cd frontend && npm ci && npx playwright test`. Линтеры и типы: `make lint` и `make typecheck`. Остановить стенд: `make down`.
 
 ## 🧰 Стек
 
