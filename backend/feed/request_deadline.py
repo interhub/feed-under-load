@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -9,6 +10,8 @@ REQUEST_DEADLINE_SECONDS = 1.3
 DEADLINE_PATH_PREFIX = "/api/"
 TIMEOUT_DETAIL = "timeout"
 DETAIL_BY_PATH = {"/api/feed": "Database unavailable"}
+
+logger = logging.getLogger(__name__)
 
 
 class RequestDeadlineMiddleware:
@@ -36,6 +39,13 @@ class RequestDeadlineMiddleware:
         except TimeoutError:
             if not deadline.expired():
                 raise
+            # The path carries no query string, so no user input reaches the log
+            logger.warning(
+                "Request deadline %s s passed on %s %s",
+                REQUEST_DEADLINE_SECONDS,
+                scope["method"],
+                scope["path"],
+            )
             detail = DETAIL_BY_PATH.get(scope["path"], TIMEOUT_DETAIL)
             response = JSONResponse(status_code=503, content={"detail": detail})
             await response(scope, receive, send)

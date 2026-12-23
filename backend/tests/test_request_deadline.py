@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -29,6 +30,7 @@ SLOW_HANDLER_SECONDS = REQUEST_DEADLINE_SECONDS + 0.2
 ANSWER_LIMIT_SECONDS = 1.45
 LARGEST_WAIT_SECONDS = 1.0
 TIMING_MARGIN_SECONDS = 0.15
+DEADLINE_LOGGER_NAME = "feed.request_deadline"
 
 
 @contextmanager
@@ -88,7 +90,69 @@ async def test_only_api_paths_have_the_deadline() -> None:
     assert health.status_code == 200
 
 
-async def test_started_answer_is_not_cut_by_the_deadline() -> None:
+def _deadline_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.name == DEADLINE_LOGGER_NAME]
+
+
+def _application_with_slow_and_fast_routes() -> FastAPI:
+    application = FastAPI()
+    application.add_middleware(RequestDeadlineMiddleware)
+
+    @application.get("/api/feed")
+    @application.get("/api/posts")
+    async def answer_slowly() -> None:
+        await asyncio.sleep(SLOW_HANDLER_SECONDS)
+
+    @application.get("/api/fast")
+    async def answer_at_once() -> None:
+        return None
+
+    return application
+
+
+@pytest.mark.parametrize(
+    ("url", "detail", "logged_request"),
+    [
+        ("/api/feed", "Database unavailable", "GET /api/feed"),
+        ("/api/posts?author=x&cursor=abc", "timeout", "GET /api/posts"),
+    ],
+)
+async def test_cut_request_writes_one_warning_without_the_query(
+    caplog: pytest.LogCaptureFixture, url: str, detail: str, logged_request: str
+) -> None:
+    caplog.set_level(logging.WARNING, logger=DEADLINE_LOGGER_NAME)
+
+    async with build_client(_application_with_slow_and_fast_routes()) as guest:
+        response = await guest.get(url)
+
+    assert (response.status_code, response.json()) == (503, {"detail": detail})
+    records = _deadline_records(caplog)
+    assert [(record.levelno, record.getMessage()) for record in records] == [
+        (
+            logging.WARNING,
+            f"Request deadline {REQUEST_DEADLINE_SECONDS} s passed on {logged_request}",
+        )
+    ]
+    logged_text = " ".join(record.getMessage() for record in records)
+    assert "?" not in logged_text
+    assert "cursor" not in logged_text
+    assert "author" not in logged_text
+
+
+async def test_fast_request_writes_no_deadline_line(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG, logger=DEADLINE_LOGGER_NAME)
+
+    async with build_client(_application_with_slow_and_fast_routes()) as guest:
+        response = await guest.get("/api/fast")
+
+    assert response.status_code == 200
+    assert _deadline_records(caplog) == []
+
+
+async def test_started_answer_is_not_cut_by_the_deadline(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=DEADLINE_LOGGER_NAME)
     application = FastAPI()
     application.add_middleware(RequestDeadlineMiddleware)
 
@@ -105,6 +169,7 @@ async def test_started_answer_is_not_cut_by_the_deadline() -> None:
         response = await guest.get("/api/stream")
 
     assert (response.status_code, response.text) == (200, "first,last")
+    assert _deadline_records(caplog) == []
 
 
 async def test_wait_for_a_pooled_connection_is_short(database_url: str) -> None:
