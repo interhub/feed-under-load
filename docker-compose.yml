@@ -32,6 +32,8 @@ services:
 
   redis:
     image: redis:7-alpine
+    # The relay marks events as sent once Redis has them, so a crash must not lose them
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

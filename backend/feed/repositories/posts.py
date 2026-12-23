@@ -20,6 +20,11 @@ async def get_visible(session: AsyncSession, post_id: int) -> Post | None:
     return await session.scalar(statement)
 
 
+async def exists_visible(session: AsyncSession, post_id: int) -> bool:
+    statement = select(Post.id).where(Post.id == post_id, Post.deleted_at.is_(None))
+    return await session.scalar(statement) is not None
+
+
 async def insert_unless_key_taken(
     session: AsyncSession, author_id: int, text: str, media_url: str, idempotency_key: str | None
 ) -> int | None:
