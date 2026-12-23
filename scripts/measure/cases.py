@@ -9,9 +9,11 @@ from contextlib import contextmanager
 import httpx
 from report import Report
 from stack import (
+    BACKEND_COMMENTS_ARGS,
     BASE_URL,
     HTTP_TIMEOUT_SECONDS,
     MeasureError,
+    backend_comments,
     call_internal,
     comments_delay,
     open_client,
@@ -19,7 +21,7 @@ from stack import (
     redis_command,
     run_browser,
 )
-from targets import Target, bypass_post_page, cold_post_page, fresh_comments
+from targets import Target, bypass_post_page, cold_post_page
 
 GUEST_REQUESTS = 100
 PAGE_REQUESTS = 20
@@ -120,14 +122,11 @@ def measure_cache(report: Report) -> None:
         raise MeasureError(f"expected 1 backend render, got {renders}")
 
 
-def _time_unavailable(client: httpx.Client, post_id: int, samples: int) -> list[float]:
-    elapsed_samples = []
-    for _ in range(samples):
-        response, elapsed = _timed_target(client, fresh_comments(post_id))
-        if response.json()["status"] != "unavailable":
-            raise MeasureError("comments answered in spite of the delay")
-        elapsed_samples.append(elapsed)
-    return elapsed_samples
+def _time_unavailable(post_id: int, samples: int) -> list[float]:
+    answers = backend_comments(post_id, samples)
+    if any(status != "unavailable" for status, _ in answers):
+        raise MeasureError("comments answered in spite of the delay")
+    return [elapsed for _, elapsed in answers]
 
 
 def measure_slow_comments(report: Report) -> None:
@@ -144,30 +143,29 @@ def measure_slow_comments(report: Report) -> None:
         time.sleep(BREAKER_WINDOW_SECONDS)
         report.add_latency(
             "slow comments: API unavailable, breaker closed",
-            _time_unavailable(client, post_id, CLOSED_BREAKER_SAMPLES),
+            _time_unavailable(post_id, CLOSED_BREAKER_SAMPLES),
         )
         time.sleep(BREAKER_WINDOW_SECONDS)
         page = bypass_post_page(post_id)
-        comments = [fresh_comments(post_id).path for _ in range(CLOSED_BREAKER_SAMPLES)]
         note_samples = run_browser(
             "note",
             {
                 "pagePath": page.path,
                 "cookie": page.cookie,
-                "commentsPaths": comments,
+                "postId": post_id,
+                "backendCommentsCommand": ["docker", "compose", *BACKEND_COMMENTS_ARGS],
                 "runs": CLOSED_BREAKER_SAMPLES,
             },
         )
         report.add_latency("slow comments: note visible in the browser", note_samples)
-        _time_unavailable(client, post_id, BREAKER_TRIP_REQUESTS)
+        _time_unavailable(post_id, BREAKER_TRIP_REQUESTS)
         report.add_latency(
             "slow comments: API unavailable, breaker open",
-            _time_unavailable(client, post_id, OPEN_BREAKER_SAMPLES),
+            _time_unavailable(post_id, OPEN_BREAKER_SAMPLES),
         )
     # One successful call closes the breaker, so the stack is left as it was
     time.sleep(BREAKER_RECOVERY_SECONDS)
-    with open_client() as client:
-        _timed_target(client, fresh_comments(post_id))
+    backend_comments(post_id, 1)
 
 
 def measure_early_click(report: Report) -> None:

@@ -73,6 +73,54 @@ test("arguments the app does not read share one entry", async ({ request }) => {
   expect(comments.headers()["x-cache-status"]).toMatch(/^(HIT|STALE|UPDATING)$/);
 });
 
+test("one post written in other ways shares one comments entry", async ({ request }) => {
+  // Post 13 answers slowly: its "unavailable" entry lives 2 s, so start from a fresh HIT
+  await expect
+    .poll(async () => (await request.get("/api/posts/13/comments")).headers()["x-cache-status"], {
+      intervals: [50],
+      timeout: 10_000,
+    })
+    .toBe("HIT");
+  for (const variant of ["/api/posts/0013/comments", "/api/posts/%31%33/comments"]) {
+    expect((await request.get(variant)).headers()["x-cache-status"], variant).toBe("HIT");
+  }
+  // No post 0: the comments cache does not serve it as another post, the backend rejects it
+  const zero = await request.get("/api/posts/0/comments");
+  expect(zero.status()).toBe(422);
+  expect(zero.headers()["x-cache-status"]).toBeUndefined();
+});
+
+test("one page written in other ways shares one page entry", async ({ request }) => {
+  const query = freshQuery();
+  const plain = await request.get(`/posts/40?${query}`);
+  expect(plain.headers()["x-cache-status"]).toBe("MISS");
+  const title = (await plain.text()).match(/<h1>[^<]+<\/h1>/)?.[0] ?? "";
+  expect(title).not.toBe("");
+  for (const variant of ["/posts/%34%30", "/posts//40", "/posts/39%2F..%2F40"]) {
+    expect((await request.get(`${variant}?${query}`)).headers()["x-cache-status"], variant).toBe("HIT");
+  }
+
+  const padded = await request.get(`/posts/0040?${query}`, { maxRedirects: 0 });
+  expect(padded.status()).toBe(301);
+  expect(padded.headers()["location"]).toBe(`/posts/40?${query}`);
+  expect((await request.get(`/posts/0040?${query}`)).headers()["x-cache-status"]).toBe("HIT");
+
+  // The app gets the path of the key, so a path it would read as another page cannot fill this entry
+  const dotted = await request.get(`/posts/39%2F..%2F40?${freshQuery()}`);
+  expect(dotted.headers()["x-cache-status"]).toBe("MISS");
+  expect(await dotted.text()).toContain(title);
+});
+
+test("one static file written in other ways shares one asset entry", async ({ request }) => {
+  const html = await (await request.get(`/posts/40?${freshQuery()}`)).text();
+  const script = html.match(/\/_next\/static\/[^"]+\.js/)?.[0] ?? "";
+  expect(script).not.toBe("");
+  await request.get(script);
+  for (const variant of [script.replace("/_next/", "/_next//"), script.replace("/static/", "/%73tatic/")]) {
+    expect((await request.get(variant)).headers()["x-cache-status"], variant).toBe("HIT");
+  }
+});
+
 test("arguments the app reads keep their own entries", async ({ page, request }) => {
   const cursors: string[] = [];
   for (const limit of [2, 3]) {

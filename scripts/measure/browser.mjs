@@ -1,5 +1,7 @@
 // Browser part of the measurements. Prints a JSON list of milliseconds, one per run.
+import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
+import { createInterface } from "node:readline";
 
 // Playwright of the frontend tests with the installed Chrome: nothing is downloaded
 const require = createRequire(new URL("../../frontend/package.json", import.meta.url));
@@ -8,22 +10,54 @@ const { chromium } = require("@playwright/test");
 const NOTE_TEXT = "Комментарии загрузим позже.";
 const WAIT_TIMEOUT_MS = 20_000;
 const POLL_PAUSE_MS = 20;
+const COMMENTS_READY_LINE = "ready";
 
-async function timeNote(context, { baseUrl, pagePath, cookie, commentsPaths }, run) {
+// The comments call of stack.py inside the backend container: one post id in, one JSON line out
+async function openBackendComments(command) {
+  const child = spawn(command[0], command.slice(1), { stdio: ["pipe", "pipe", "inherit"] });
+  const lines = createInterface({ input: child.stdout });
+  const waiting = [];
+  lines.on("line", (line) => waiting.shift()?.resolve(line));
+  child.on("close", (code) => {
+    for (const pending of waiting.splice(0)) {
+      pending.reject(new Error(`Error: the backend comments call exited with code ${code}`));
+    }
+  });
+  const nextLine = () => new Promise((resolve, reject) => waiting.push({ resolve, reject }));
+  if ((await nextLine()) !== COMMENTS_READY_LINE) {
+    throw new Error("Error: the backend comments call did not start");
+  }
+  return {
+    call(postId) {
+      const answer = nextLine();
+      child.stdin.write(`${postId}\n`);
+      return answer;
+    },
+    close: () => child.stdin.end(),
+  };
+}
+
+async function timeNote(context, { baseUrl, pagePath, cookie, postId, backendCommentsCommand }) {
   const [name, value] = cookie.split("=");
   await context.addCookies([{ name, value, url: baseUrl }]);
-  const page = await context.newPage();
-  // An address of its own, so that nginx cannot answer with stale cached comments
-  await page.route("**/api/posts/*/comments", (route) =>
-    route.continue({ url: new URL(commentsPaths[run], baseUrl).href }),
-  );
-  await page.goto(pagePath, { waitUntil: "commit" });
-  const shown = await page.waitForFunction(
-    (text) => document.body?.innerText.includes(text) && performance.now(),
-    NOTE_TEXT,
-    { timeout: WAIT_TIMEOUT_MS },
-  );
-  return shown.jsonValue();
+  const backend = await openBackendComments(backendCommentsCommand);
+  try {
+    const page = await context.newPage();
+    // Answered by the backend itself: through nginx a cached "unavailable" answer would come back
+    await page.route("**/api/posts/*/comments", async (route) => {
+      const { body } = JSON.parse(await backend.call(postId));
+      await route.fulfill({ json: body });
+    });
+    await page.goto(pagePath, { waitUntil: "commit" });
+    const shown = await page.waitForFunction(
+      (text) => document.body?.innerText.includes(text) && performance.now(),
+      NOTE_TEXT,
+      { timeout: WAIT_TIMEOUT_MS },
+    );
+    return await shown.jsonValue();
+  } finally {
+    backend.close();
+  }
 }
 
 async function isFollowing(context, handle) {

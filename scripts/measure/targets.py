@@ -5,7 +5,6 @@ from dataclasses import dataclass
 
 # nginx neither reads nor stores a page for a request with any session cookie, an empty one too
 BYPASS_COOKIE = "session="
-NONCE_BITS = 64
 
 
 @dataclass(frozen=True)
@@ -26,15 +25,3 @@ def cold_post_page(post_id: int) -> Target:
 
 def bypass_post_page(post_id: int) -> Target:
     return Target(f"/posts/{post_id}", BYPASS_COOKIE)
-
-
-def fresh_comments(post_id: int) -> Target:
-    """An address of the comments of a post that the cache has not seen.
-
-    The comments cache ignores cookies and arguments and is keyed by the path as sent. The post
-    id is therefore padded with zeros, each written as "0" or "%30" after the bits of a clock
-    value: the backend reads the same number, nginx sees a new key.
-    """
-    bits = format(time.time_ns(), f"0{NONCE_BITS}b")
-    padding = "".join("%30" if bit == "1" else "0" for bit in bits)
-    return Target(f"/api/posts/{padding}{post_id}/comments", BYPASS_COOKIE)

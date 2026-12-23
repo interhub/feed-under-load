@@ -12,8 +12,8 @@ import sys
 import httpx
 from cases import measure_cache, measure_early_click, measure_feed, measure_slow_comments
 from report import OUTPUT_PATH, Report
-from stack import BASE_URL, MeasureError, check_running
-from targets import Target, bypass_post_page, cold_post_page, fresh_comments
+from stack import BACKEND_COMMENTS_ARGS, BACKEND_COMMENTS_URL, BASE_URL, MeasureError, check_running
+from targets import Target, bypass_post_page, cold_post_page
 
 CASES = (
     ("cache", measure_cache),
@@ -50,13 +50,15 @@ def _print_requests() -> None:
         ("cache, cold page, run 2", second_cold),
         ("bypass, post page", bypass_post_page(DRY_RUN_POST_ID)),
         ("slow comments, post page", bypass_post_page(DRY_RUN_POST_ID)),
-        ("slow comments, API call 1", fresh_comments(DRY_RUN_POST_ID)),
-        ("slow comments, API call 2", fresh_comments(DRY_RUN_POST_ID)),
     ]
     with httpx.Client(base_url=BASE_URL) as client:
         for label, target in requests:
             url = client.build_request("GET", target.path).url
             sys.stdout.write(f"{label}: GET {url} | Cookie: {target.cookie or '(none)'}\n")
+    comments_url = BACKEND_COMMENTS_URL.format(post_id=DRY_RUN_POST_ID)
+    container = " ".join(("docker", "compose", *BACKEND_COMMENTS_ARGS[:3]))
+    for label in ("slow comments, API calls", "slow comments, browser comments call"):
+        sys.stdout.write(f"{label}: GET {comments_url} | inside: {container} (past nginx)\n")
 
 
 def main() -> int:

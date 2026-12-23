@@ -6,6 +6,7 @@ import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -22,16 +23,41 @@ CALL_INTERNAL = (
     "request=u.Request(sys.argv[1],body,{'content-type':'application/json'});"
     "print(u.urlopen(request,timeout=10).read().decode())"
 )
+BACKEND_COMMENTS_URL = "http://127.0.0.1:8000/api/posts/{post_id}/comments"
+COMMENTS_READY_LINE = "ready"
+# Comments calls that must reach the backend go around nginx: a cached "unavailable" answer
+# outlives its 2 s lifetime as a STALE copy served while nginx refreshes it, so waiting between
+# calls through nginx would still time the cache. The script runs inside the backend container,
+# says "ready" once started, then answers each post id read from stdin with one JSON line
+CALL_COMMENTS = (
+    "import json,sys,time,urllib.request as u\n"
+    f"print({COMMENTS_READY_LINE!r},flush=True)\n"
+    "for line in iter(sys.stdin.readline,''):\n"
+    " started=time.perf_counter()\n"
+    " body=u.urlopen(sys.argv[1].format(post_id=int(line)),timeout=10).read()\n"
+    " elapsed_ms=(time.perf_counter()-started)*1000\n"
+    " print(json.dumps({'elapsed_ms':elapsed_ms,'body':json.loads(body)}),flush=True)"
+)
+BACKEND_COMMENTS_ARGS = (
+    "exec",
+    "-T",
+    "backend",
+    "python",
+    "-c",
+    CALL_COMMENTS,
+    BACKEND_COMMENTS_URL,
+)
 
 
 class MeasureError(Exception):
     """A measurement could not be taken or its result is wrong."""
 
 
-def compose(*args: str) -> str:
+def compose(*args: str, input_text: str | None = None) -> str:
     result = subprocess.run(
         ["docker", "compose", *args],
         cwd=ROOT,
+        input=input_text,
         capture_output=True,
         text=True,
         timeout=COMMAND_TIMEOUT_SECONDS,
@@ -86,6 +112,18 @@ def call_internal(service: str, path: str, body: object = None) -> dict[str, obj
     answer = compose("exec", "-T", service, "python", "-c", CALL_INTERNAL, *arguments)
     parsed: dict[str, object] = json.loads(answer)
     return parsed
+
+
+def backend_comments(post_id: int, calls: int) -> list[tuple[str, float]]:
+    """Call the comments of a post on the backend one after another, past the nginx cache.
+
+    Returns the status of each answer and its milliseconds, timed inside the container.
+    """
+    lines = compose(*BACKEND_COMMENTS_ARGS, input_text=f"{post_id}\n" * calls).splitlines()
+    if not lines or lines[0] != COMMENTS_READY_LINE or len(lines) != calls + 1:
+        raise MeasureError(f"{max(len(lines) - 1, 0)} of {calls} backend comments calls answered")
+    answers: list[dict[str, Any]] = [json.loads(line) for line in lines[1:]]
+    return [(str(answer["body"]["status"]), float(answer["elapsed_ms"])) for answer in answers]
 
 
 def redis_command(*args: str) -> str:
