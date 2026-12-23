@@ -39,7 +39,7 @@ class RequestDeadlineMiddleware:
         except TimeoutError:
             if not deadline.expired():
                 raise
-            # The path carries no query string, so no user input reaches the log
+            # The path alone: a public handle or an id may be in it, the query string never is
             logger.warning(
                 "Request deadline %s s passed on %s %s",
                 REQUEST_DEADLINE_SECONDS,
